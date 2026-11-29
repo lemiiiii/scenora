@@ -1,0 +1,210 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+using System.Drawing;
+using System.Diagnostics;
+using Forms=System.Windows.Forms;
+
+public class QuarkEntry {
+    public string fid {get;set;}
+    public string original_md5 {get;set;}
+    public string download_md5 {get;set;}
+    public string share_fid_token {get;set;}
+    public string file_name {get;set;}
+    public bool dir {get;set;}
+    public long size {get;set;}
+    public long updated_at {get;set;}
+    public string preview_url {get;set;}
+    public string big_thumbnail {get;set;}
+    public string thumbnail {get;set;}
+    public bool IsPackage {get{return !dir&&Path.GetExtension(file_name).Equals(".mpkg",StringComparison.OrdinalIgnoreCase);}}
+    public bool IsImage { get { return !dir&&new[]{".png",".jpg",".jpeg",".webp",".bmp",".gif",".tif",".tiff"}.Contains(Path.GetExtension(file_name).ToLowerInvariant()); } }
+    public bool IsVideo { get { return !dir&&new[]{".mp4",".m4v",".webm",".mkv",".wmv"}.Contains(Path.GetExtension(file_name).ToLowerInvariant()); } }
+}
+public class QuarkData { public string stoken {get;set;} public List<QuarkEntry> list {get;set;} }
+public class QuarkMetadata { public int _total {get;set;} }
+public class QuarkResponse { public int status {get;set;} public int code {get;set;} public string message {get;set;} public QuarkData data {get;set;} public QuarkMetadata metadata {get;set;} }
+public sealed class QuarkDirectoryClient : IDisposable {
+    public const string LibraryId="027eb2073fd644e9acf0943b4094e24a";
+    public static List<KeyValuePair<string,string>> DailyRoute(){return new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(LibraryId,"动态壁纸库"),new KeyValuePair<string,string>(DailyId,"每日更新")};}
+    public const string DailyId="253e73b9255c4d789846bf3783c8266e";
+    const string Api="https://drive-pc.quark.cn/1/clouddrive/share/sharepage/";
+    readonly HttpClient http=new HttpClient {Timeout=TimeSpan.FromSeconds(25)};
+    readonly JavaScriptSerializer json=new JavaScriptSerializer {MaxJsonLength=16777216};
+    string token;
+    public QuarkDirectoryClient() { ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12; }
+    QuarkResponse Parse(string text) {
+        var r=json.Deserialize<QuarkResponse>(text);
+        if(r==null||r.status!=200||r.code!=0||r.data==null)throw new IOException("夸克目录读取失败："+(r==null?"返回内容无效":r.message));
+        return r;
+    }
+    public async Task<List<QuarkEntry>> ListAsync(string folder,CancellationToken cancel) {
+        if(string.IsNullOrEmpty(folder)||folder.Any(c=>!Uri.IsHexDigit(c)))throw new ArgumentException("目录编号无效");
+        if(token==null) {
+            using(var body=new StringContent("{\"pwd_id\":\"e62f6160815c\",\"passcode\":\"\"}",Encoding.UTF8,"application/json"))
+            using(var response=await http.PostAsync(Api+"token?pr=ucpro&fr=pc",body,cancel)) {
+                response.EnsureSuccessStatusCode(); token=Parse(await response.Content.ReadAsStringAsync()).data.stoken;
+                if(string.IsNullOrEmpty(token))throw new IOException("分享未返回访问凭据。");
+            }
+        }
+        var files=new List<QuarkEntry>();
+        for(int page=1;page<=100;page++) {
+            string url=Api+"detail?pr=ucpro&fr=pc&pwd_id=e62f6160815c&stoken="+Uri.EscapeDataString(token)+"&pdir_fid="+folder+"&_page="+page+"&_size=100&_sort=file_type:asc,updated_at:desc";
+            using(var response=await http.GetAsync(url,cancel)) {
+                response.EnsureSuccessStatusCode(); QuarkResponse result;
+                try {result=Parse(await response.Content.ReadAsStringAsync());}catch {token=null;throw;}
+                var batch=result.data.list??new List<QuarkEntry>(); files.AddRange(batch);
+                if(batch.Count<100||(result.metadata!=null&&files.Count>=result.metadata._total))break;
+                if(page==100)throw new IOException("目录过大，请选择更具体的子目录。");
+            }
+        }
+        return files.OrderByDescending(f=>f.dir).ThenByDescending(f=>f.updated_at).ThenBy(f=>f.file_name,StringComparer.CurrentCulture).ToList();
+    }
+    public async Task<string> OriginalUrlAsync(QuarkEntry entry,CancellationToken cancel) {
+        if(entry.IsImage) {
+            var body=new {fids=new[]{entry.fid},pwd_id="e62f6160815c",stoken=token,fids_token=new[]{entry.share_fid_token}};
+            using(var content=new StringContent(json.Serialize(body),Encoding.UTF8,"application/json"))
+            using(var response=await http.PostAsync("https://drive-pc.quark.cn/1/clouddrive/file/download?pr=ucpro&fr=pc",content,cancel)) {
+                response.EnsureSuccessStatusCode();var result=json.Deserialize<Dictionary<string,object>>(await response.Content.ReadAsStringAsync());
+                if(Convert.ToInt32(result["code"])!=0)throw new IOException("夸克未返回图片原文件下载权限。");
+                var records=(System.Collections.ArrayList)result["data"];if(records.Count==0)throw new IOException("图片下载地址为空。");
+                var record=(Dictionary<string,object>)records[0];entry.original_md5=record.ContainsKey("md5")?Convert.ToString(record["md5"]):null;Uri address;
+                if(!Uri.TryCreate(Convert.ToString(record["download_url"]),UriKind.Absolute,out address)||address.Scheme!="https"||!address.Host.EndsWith(".quark.cn",StringComparison.OrdinalIgnoreCase))throw new IOException("图片下载地址无效。");
+                return address.AbsoluteUri;
+            }
+        }
+        string url=Api+"video_preview?pr=ucpro&fr=pc&pwd_id=e62f6160815c&stoken="+Uri.EscapeDataString(token)+"&fid="+entry.fid+"&fid_token="+Uri.EscapeDataString(entry.share_fid_token??"");
+        using(var response=await http.GetAsync(url,cancel)) {
+            response.EnsureSuccessStatusCode();var r=json.Deserialize<Dictionary<string,object>>(await response.Content.ReadAsStringAsync());
+            if(Convert.ToInt32(r["code"])!=0)throw new IOException("夸克未授权原文件下载。");
+            var data=(Dictionary<string,object>)r["data"];var play=(Dictionary<string,object>)data["play_info"];
+            if(Convert.ToInt64(play["size"])!=entry.size)throw new IOException("接口提供的不是原文件大小，已拒绝下载压缩版本。");
+            Uri uri;string address=Convert.ToString(play["url"]);
+            if(!Uri.TryCreate(address,UriKind.Absolute,out uri)||uri.Scheme!="https"||!uri.Host.EndsWith(".quark.cn",StringComparison.OrdinalIgnoreCase))throw new IOException("下载地址无效。");
+            return address;
+        }
+    }
+    public async Task DownloadFileAsync(QuarkEntry entry,string path,CancellationToken cancel,Func<CancellationToken,Task> wait,Action<int> progress) {
+        if(entry.IsPackage){await QuarkBrowser.DownloadAsync(entry,token,path,cancel,progress);return;}
+        string url=await OriginalUrlAsync(entry,cancel);
+        // The file-list md5 can differ from the object served by Quark. Verify the CDN ETag instead.
+        await IdleUpdater.DownloadOriginalAsync(url,path,entry.size,cancel,wait,progress,http,hash=>entry.download_md5=hash);
+    }
+
+    public void Dispose(){http.Dispose();}
+    static readonly SemaphoreSlim artworkGate=new SemaphoreSlim(2);
+    public Task<Bitmap> LoadArtworkAsync(QuarkEntry entry,CancellationToken cancel) {
+        // Keep network setup, disk IO and GDI decoding off the WinForms message thread.
+        return Task.Run(async delegate {
+            using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel)) {
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                await artworkGate.WaitAsync(timeout.Token).ConfigureAwait(false);
+                try {return await LoadArtworkCoreAsync(entry,timeout.Token).ConfigureAwait(false);}
+                finally {artworkGate.Release();}
+            }
+        },cancel);
+    }
+    async Task<Bitmap> LoadArtworkCoreAsync(QuarkEntry entry,CancellationToken cancel) {
+        string address=new[]{entry.big_thumbnail,entry.thumbnail,entry.preview_url}.FirstOrDefault(s=>!string.IsNullOrEmpty(s));Uri uri;
+        if(!Uri.TryCreate(address,UriKind.Absolute,out uri)||uri.Scheme!="https"||!uri.Host.EndsWith(".quark.cn",StringComparison.OrdinalIgnoreCase))throw new IOException("没有可用的图片预览地址。");
+        string temp=Path.Combine(CatalogStore.DefaultRoot,"preview-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
+        try {
+            string source=Path.Combine(temp,"source.image");
+            using(var request=new HttpRequestMessage(HttpMethod.Get,uri)) {
+                request.Headers.Referrer=new Uri("https://pan.quark.cn/");
+                using(var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel)) {
+                    response.EnsureSuccessStatusCode();
+                    if(response.Content.Headers.ContentType==null||!response.Content.Headers.ContentType.MediaType.StartsWith("image/"))throw new IOException("返回内容不是图片。");
+                    using(var input=await response.Content.ReadAsStreamAsync())using(var output=File.Create(source)) {
+                        byte[] buffer=new byte[65536];int read;long total=0;
+                        while((read=await input.ReadAsync(buffer,0,buffer.Length,cancel))>0) {total+=read;if(total>20971520)throw new IOException("预览图过大。");await output.WriteAsync(buffer,0,read,cancel);}
+                    }
+                }
+            }
+            await Task.Run(delegate {
+                using(var process=new Process {StartInfo=new ProcessStartInfo {FileName=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"runtime","mpv.exe"),UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,
+                    Arguments="--no-config --no-terminal --really-quiet --keep-open=no --idle=no --force-window=no --no-audio --vo=image --vo-image-format=png --vo-image-outdir=\""+temp+"\" --frames=1 --vf=lavfi=[scale=1600:900:force_original_aspect_ratio=decrease] -- \""+source+"\""}}) {
+                    process.Start();var watch=Stopwatch.StartNew();
+                    try {while(!process.WaitForExit(100)){cancel.ThrowIfCancellationRequested();if(watch.ElapsedMilliseconds>15000)throw new IOException("图片解码超时。");}if(process.ExitCode!=0)throw new IOException("无法解码预览图。");}
+                    finally {if(!process.HasExited){process.Kill();process.WaitForExit(1000);}}
+                }
+            },cancel);
+            cancel.ThrowIfCancellationRequested();string decoded=Directory.GetFiles(temp,"*.png").FirstOrDefault();if(decoded==null)throw new IOException("没有生成预览图。");
+            using(var bitmap=Image.FromFile(decoded))return new Bitmap(bitmap);
+        } finally {try {foreach(string file in Directory.GetFiles(temp))File.Delete(file);Directory.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){} }
+    }
+}
+
+class QuarkDirectoryForm : Forms.Form {
+    readonly QuarkDirectoryClient client=new QuarkDirectoryClient();
+    readonly Forms.ListView list=new BufferedDirectoryList();
+    readonly SelectableText breadcrumb=new SelectableText(),status=new SelectableText();
+    readonly Forms.TextBox search=new Forms.TextBox();
+    readonly Forms.Button up=new SoftButton(),refresh=new SoftButton(),home=new SoftButton(),preview=new SoftButton(),download=new SoftButton {Accent=true};
+    readonly List<KeyValuePair<string,string>> route=new List<KeyValuePair<string,string>>();
+    List<QuarkEntry> entries=new List<QuarkEntry>();
+    readonly CancellationTokenSource lifetime=new CancellationTokenSource();
+    readonly string initialFolder,initialName;
+    readonly Forms.Timer downloadMonitor=new Forms.Timer {Interval=400};
+    readonly SelectableText downloadStatus=new SelectableText();
+    bool busy;
+    readonly Dictionary<string,ArtworkPreview> previews=new Dictionary<string,ArtworkPreview>();
+    public QuarkDirectoryForm(Icon icon,string folder=null,string name=null) {
+        initialFolder=folder??QuarkDirectoryClient.DailyId;initialName=name??"每日更新";
+        Text="拾景 · 夸克每日更新";Icon=icon;Size=new Size(1000,650);MinimumSize=new Size(820,520);StartPosition=Forms.FormStartPosition.CenterParent;
+        Font=new Font("Microsoft YaHei UI",10);BackColor=Theme.Background;ForeColor=Theme.Text;
+        var layout=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,Padding=new Forms.Padding(20),RowCount=4,ColumnCount=1};
+        layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,48));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,38));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,76));Controls.Add(layout);
+        var bar=new Forms.FlowLayoutPanel {Dock=Forms.DockStyle.Fill};
+        up.Text="上一级";refresh.Text="刷新";home.Text="每日更新";preview.Text="查看预览";download.Text="下载壁纸";
+        foreach(var b in new[]{up,refresh,home,preview,download}){b.Width=95;b.Height=40;bar.Controls.Add(b);}
+        var login=new SoftButton {Text="登录夸克",Width=95,Height=40};login.Click+=delegate{QuarkBrowser.OpenLogin();};bar.Controls.Add(login);
+        bar.Controls.Add(new Forms.Label {Text="搜索",AutoSize=true,ForeColor=Theme.Muted,Padding=new Forms.Padding(12,9,0,0)});search.Width=160;search.BackColor=Theme.Raised;search.ForeColor=Theme.Text;search.BorderStyle=Forms.BorderStyle.FixedSingle;search.Margin=new Forms.Padding(4,8,0,0);bar.Controls.Add(search);layout.Controls.Add(bar,0,0);
+        breadcrumb.Dock=Forms.DockStyle.Fill;layout.Controls.Add(breadcrumb,0,1);
+        list.Dock=Forms.DockStyle.Fill;list.View=Forms.View.Details;list.FullRowSelect=true;list.MultiSelect=false;list.HideSelection=false;list.BackColor=Theme.Surface;list.ForeColor=ForeColor;list.BorderStyle=Forms.BorderStyle.None;
+        list.Columns.Add("名称",480);list.Columns.Add("类型",100);list.Columns.Add("大小",100);list.Columns.Add("更新时间",170);layout.Controls.Add(list,0,2);
+        Theme.StyleDirectory(list);
+        status.Dock=Forms.DockStyle.Fill;status.Padding=new Forms.Padding(0,12,0,0);status.ForeColor=Theme.Muted;var footer=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,RowCount=2,ColumnCount=1};footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,36));footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));footer.Controls.Add(status,0,0);downloadStatus.Dock=Forms.DockStyle.Fill;downloadStatus.ForeColor=Theme.Muted;footer.Controls.Add(downloadStatus,0,1);layout.Controls.Add(footer,0,3);
+        downloadMonitor.Tick+=delegate {downloadStatus.Text=WallpaperDownloads.Shared.Status;};downloadMonitor.Start();downloadStatus.Text=WallpaperDownloads.Shared.Status;
+        search.TextChanged+=delegate { Render(); };
+        list.DoubleClick+=async delegate { if(!busy&&list.SelectedItems.Count>0) { var e=(QuarkEntry)list.SelectedItems[0].Tag; if(e.dir) {var next=new List<KeyValuePair<string,string>>(route);next.Add(new KeyValuePair<string,string>(e.fid,e.file_name));await Navigate(next);}else ShowPreview(); } };
+        download.Enabled=false;download.Click+=delegate {DownloadSelected();};
+        preview.Enabled=false;preview.Click+=delegate {ShowPreview();};
+        list.SelectedIndexChanged+=delegate {download.Enabled=!busy&&list.SelectedItems.Count>0&&(((QuarkEntry)list.SelectedItems[0].Tag).IsVideo||((QuarkEntry)list.SelectedItems[0].Tag).IsImage||((QuarkEntry)list.SelectedItems[0].Tag).IsPackage);preview.Enabled=!busy&&list.SelectedItems.Count>0&&(((QuarkEntry)list.SelectedItems[0].Tag).IsImage||((QuarkEntry)list.SelectedItems[0].Tag).IsVideo||((QuarkEntry)list.SelectedItems[0].Tag).IsPackage); if(!busy&&list.SelectedItems.Count>0) {var e=(QuarkEntry)list.SelectedItems[0].Tag;status.Text=e.dir?"双击进入文件夹":(e.IsVideo||e.IsPackage)?"双击查看视频封面 · 不播放视频":e.IsImage?"双击放大图片":"此文件不支持图片预览。";} };
+        up.Click+=async delegate {if(route.Count>1)await Navigate(route.Take(route.Count-1).ToList());};
+        home.Click+=async delegate {await Navigate(QuarkDirectoryClient.DailyRoute());};
+        refresh.Click+=async delegate {await Navigate(new List<KeyValuePair<string,string>>(route));};
+        Shown+=async delegate {await Navigate(initialFolder==QuarkDirectoryClient.DailyId?QuarkDirectoryClient.DailyRoute():new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(initialFolder,initialName)});if(!IsDisposed)list.Focus();};
+        FormClosed+=delegate {downloadMonitor.Dispose();lifetime.Cancel();client.Dispose();lifetime.Dispose();};
+    }
+    void DownloadSelected() {
+        if(busy||list.SelectedItems.Count==0)return;var entry=(QuarkEntry)list.SelectedItems[0].Tag;
+        status.Text=WallpaperDownloads.Shared.Enqueue(entry,route.Last().Key)?"已加入下载队列，可继续浏览、预览或关闭本窗口。":"该文件已在下载队列中，或不支持作为壁纸。";
+        downloadStatus.Text=WallpaperDownloads.Shared.Status;
+    }
+    void ShowPreview() {if(busy||list.SelectedItems.Count==0)return;var entry=(QuarkEntry)list.SelectedItems[0].Tag;if(!entry.IsImage&&!entry.IsVideo&&!entry.IsPackage)return;ArtworkPreview existing;if(previews.TryGetValue(entry.fid,out existing)&&!existing.IsDisposed){existing.Activate();return;}var form=new ArtworkPreview(new QuarkDirectoryClient(),entry,Icon,true);previews[entry.fid]=form;form.FormClosed+=delegate {previews.Remove(entry.fid);};form.Show(this);}
+    async Task Navigate(List<KeyValuePair<string,string>> target) {
+        if(busy||target.Count==0)return;busy=true;up.Enabled=refresh.Enabled=home.Enabled=false;list.Enabled=false;status.Text="正在读取夸克文件列表……";
+        try {
+            var result=await client.ListAsync(target.Last().Key,lifetime.Token);
+            if(IsDisposed)return;entries=result;route.Clear();route.AddRange(target);breadcrumb.Text=string.Join("  /  ",route.Select(r=>r.Value));search.Clear();Render();status.Text=entries.Count+" 项 · 实时读取夸克公开分享 · 双击进入文件夹";
+        }catch(OperationCanceledException){if(!IsDisposed)status.Text="读取超时，请点击刷新重试。";}
+        catch(Exception e){if(!IsDisposed)status.Text="读取失败："+e.Message+"。可点击每日更新重试。";}
+        finally {if(!IsDisposed){busy=false;up.Enabled=route.Count>1;refresh.Enabled=route.Count>0;home.Enabled=true;list.Enabled=true;}}
+    }
+    void Render() {
+        list.BeginUpdate();list.Items.Clear();
+        foreach(var e in entries.Where(e=>string.IsNullOrWhiteSpace(search.Text)||e.file_name.IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0)) {
+            var item=new Forms.ListViewItem(e.file_name){Tag=e};item.SubItems.Add(e.dir?"文件夹":e.IsPackage?"场景/视频包":e.IsVideo?"动态视频":e.IsImage?"静态图片":Path.GetExtension(e.file_name));item.SubItems.Add(e.dir?"—":(e.size/1048576.0).ToString("F1")+" MB");
+            item.SubItems.Add(DateTimeOffset.FromUnixTimeMilliseconds(e.updated_at).ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm"));list.Items.Add(item);
+        }
+        list.EndUpdate();
+    }
+}

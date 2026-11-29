@@ -1,0 +1,36 @@
+# Local state and credentials
+/data/
+/quark-profile/
+/scene-profile/
+.env
+.env.*
+*.log
+*.bin
+*.tmp
+*.part
+*.qkdownloading
+# Generated executables and downloaded native dependencies
+/*.exe
+/*.dll
+/runtime/*
+!/runtime/source.json
+!/runtime/webview2-LICENSE.txt
+!/runtime/scene/
+# Local prototypes superseded by the C# application
+/Fetch.ps1
+/Wallpaper.ps1
+/QuarkDirectDownload.user.js
+# Machine-specific exploratory checks (not part of the published test suite)
+/*Checks.cs
+!/RendererLifetimeChecks.cs
+!/NavigationChecks.cs
+!/PreviewChecks.cs
+!/UnlikeChecks.cs
+/WindowDiagnostic.cs
+# IDE and OS files
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
