@@ -164,7 +164,7 @@ class QuarkDirectoryForm : Forms.Form {
         var layout=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,Padding=new Forms.Padding(20),RowCount=4,ColumnCount=1};
         layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,48));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,38));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,76));Controls.Add(layout);
         var bar=new Forms.FlowLayoutPanel {Dock=Forms.DockStyle.Fill};
-        up.Text="上一级";refresh.Text="刷新";home.Text=shareId==QuarkSources.NewShare?"来源首页":"每日更新";preview.Text="查看预览";download.Text="下载壁纸";
+        up.Text="上一级";refresh.Text="刷新";home.Text=shareId==QuarkSources.NewShare||initialFolder==QuarkDirectoryClient.LibraryId?"来源首页":"每日更新";preview.Text="查看预览";download.Text="下载壁纸";
         foreach(var b in new[]{up,refresh,home,preview,download}){b.Width=95;b.Height=40;bar.Controls.Add(b);}
         var login=new SoftButton {Text="登录夸克",Width=95,Height=40};login.Click+=delegate{QuarkBrowser.OpenLogin();};bar.Controls.Add(login);
         bar.Controls.Add(new Forms.Label {Text="搜索",AutoSize=true,ForeColor=Theme.Muted,Padding=new Forms.Padding(12,9,0,0)});search.Width=160;search.BackColor=Theme.Raised;search.ForeColor=Theme.Text;search.BorderStyle=Forms.BorderStyle.FixedSingle;search.Margin=new Forms.Padding(4,8,0,0);bar.Controls.Add(search);layout.Controls.Add(bar,0,0);
@@ -183,15 +183,15 @@ class QuarkDirectoryForm : Forms.Form {
         home.Click+=async delegate {await Navigate(HomeRoute());};
         refresh.Click+=async delegate {await Navigate(new List<KeyValuePair<string,string>>(route));};
         Shown+=async delegate {await Navigate(initialFolder==QuarkDirectoryClient.DailyId&&shareId==QuarkSources.DefaultShare?HomeRoute():new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(initialFolder,initialName)});if(!IsDisposed)list.Focus();};
-        FormClosed+=delegate {downloadMonitor.Dispose();lifetime.Cancel();client.Dispose();lifetime.Dispose();};
+        Disposed+=delegate {downloadMonitor.Dispose();lifetime.Cancel();client.Dispose();lifetime.Dispose();};
     }
-    List<KeyValuePair<string,string>> HomeRoute(){return shareId==QuarkSources.NewShare?new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(QuarkSources.NewRoot,"精选与私藏壁纸")}:QuarkDirectoryClient.DailyRoute();}
+    List<KeyValuePair<string,string>> HomeRoute(){return shareId==QuarkSources.NewShare?new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(QuarkSources.NewRoot,"精选与私藏壁纸")}:initialFolder==QuarkDirectoryClient.LibraryId?new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(QuarkDirectoryClient.LibraryId,"动态壁纸库")}:QuarkDirectoryClient.DailyRoute();}
     void DownloadSelected() {
         if(busy||list.SelectedItems.Count==0)return;var entry=(QuarkEntry)list.SelectedItems[0].Tag;
         status.Text=WallpaperDownloads.Shared.Enqueue(entry,route.Last().Key,shareId)?"已加入下载队列，可继续浏览、预览或关闭本窗口。":"该文件已在下载队列中，或不支持作为壁纸。";
         downloadStatus.Text=WallpaperDownloads.Shared.Status;
     }
-    void ShowPreview() {if(busy||list.SelectedItems.Count==0)return;var entry=(QuarkEntry)list.SelectedItems[0].Tag;if(!entry.IsImage&&!entry.IsVideo&&!entry.IsPackage)return;ArtworkPreview existing;if(previews.TryGetValue(entry.fid,out existing)&&!existing.IsDisposed){existing.Activate();return;}var form=new ArtworkPreview(new QuarkDirectoryClient(shareId),entry,Icon,true);previews[entry.fid]=form;form.FormClosed+=delegate {previews.Remove(entry.fid);};form.Show(this);}
+    void ShowPreview() {if(busy||list.SelectedItems.Count==0)return;var entry=(QuarkEntry)list.SelectedItems[0].Tag;if(!entry.IsImage&&!entry.IsVideo&&!entry.IsPackage)return;ArtworkPreview existing;if(previews.TryGetValue(entry.fid,out existing)&&!existing.IsDisposed){existing.Activate();return;}var form=new ArtworkPreview(new QuarkDirectoryClient(shareId),entry,Icon,true);previews[entry.fid]=form;form.FormClosed+=delegate {previews.Remove(entry.fid);};form.Show(TopLevelControl as Forms.Form);}
     async Task Navigate(List<KeyValuePair<string,string>> target) {
         if(busy||target.Count==0)return;busy=true;up.Enabled=refresh.Enabled=home.Enabled=false;list.Enabled=false;status.Text="正在读取夸克文件列表……";
         try {
@@ -221,7 +221,4 @@ public static class QuarkSources {
  public static string SourceKey(string share,string fid){ValidateShare(share);return share==DefaultShare?fid:"quark:"+share+":"+fid;}
  public static string Url(string share,string folder){ValidateShare(share);return "https://pan.quark.cn/s/"+share+"#/list/share/"+folder;}
  public static List<QuarkEntry> Visible(string share,string folder,IEnumerable<QuarkEntry> entries){if(share!=NewShare)return entries.ToList();return entries.Where(e=>!HiddenFolders.Contains(e.fid)&&(folder!=NewRoot||(e.dir&&VisibleRoots.Contains(e.fid)))).ToList();}
-}
-class WallpaperSourcesForm : Forms.Form {
- public WallpaperSourcesForm(Icon icon){Text="拾景 · 来源库";Icon=icon;Size=new Size(740,330);MinimumSize=new Size(640,300);StartPosition=Forms.FormStartPosition.CenterParent;BackColor=Theme.Background;Font=new Font("Microsoft YaHei UI",10);var layout=new Forms.TableLayoutPanel{Dock=Forms.DockStyle.Fill,Padding=new Forms.Padding(24),ColumnCount=1,RowCount=3};layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,44));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,48));Controls.Add(layout);layout.Controls.Add(new Forms.Label{Text="选择来源，直接浏览文件目录",Dock=Forms.DockStyle.Fill,Font=new Font(Font.FontFamily,16,FontStyle.Bold)},0,0);var list=new BufferedDirectoryList{Dock=Forms.DockStyle.Fill,View=Forms.View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false,BorderStyle=Forms.BorderStyle.None};list.Columns.Add("来源",210);list.Columns.Add("内容",420);Theme.StyleDirectory(list);list.Items.Add(new Forms.ListViewItem(new[]{"精选与私藏壁纸","1-壁纸点这里、私藏壁纸"}){Tag=QuarkSources.NewShare});list.Items.Add(new Forms.ListViewItem(new[]{"原动态壁纸库","每日更新、往期合集"}){Tag=QuarkSources.DefaultShare});layout.Controls.Add(list,0,1);var open=new SoftButton{Text="打开目录",Width=120,Height=38};var actions=new Forms.FlowLayoutPanel{Dock=Forms.DockStyle.Fill};actions.Controls.Add(open);var randomFive=new SoftButton{Text="随机五张",Width=120,Height=38};actions.Controls.Add(randomFive);randomFive.Click+=delegate{if(list.SelectedItems.Count>0)new RandomWallpapersForm((string)list.SelectedItems[0].Tag,Icon).Show();};layout.Controls.Add(actions,0,2);Action show=delegate{if(list.SelectedItems.Count==0)return;string share=(string)list.SelectedItems[0].Tag;new QuarkDirectoryForm(Icon,share==QuarkSources.NewShare?QuarkSources.NewRoot:QuarkDirectoryClient.LibraryId,share==QuarkSources.NewShare?"精选与私藏壁纸":"动态壁纸库",share).Show(this);};open.Click+=delegate{show();};list.DoubleClick+=delegate{show();};Shown+=delegate{list.Items[0].Selected=true;list.Focus();};}
 }

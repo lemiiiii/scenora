@@ -37,6 +37,23 @@ public sealed class WorkshopClient : IDisposable {
  public static bool SafeProjectPath(string folder,string file){string root=Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;string full=Path.GetFullPath(file);if(!full.StartsWith(root,StringComparison.OrdinalIgnoreCase))return false;for(string current=full;current!=null&&current.Length>=root.Length;current=Path.GetDirectoryName(current)){if((File.GetAttributes(current)&FileAttributes.ReparsePoint)!=0)return false;}return true;}
  public void Dispose(){http.Dispose();}
 }
+class ExplorerForm : Form {
+ readonly TabControl tabs=new TabControl{Dock=DockStyle.Fill,DrawMode=TabDrawMode.OwnerDrawFixed,SizeMode=TabSizeMode.Fixed,ItemSize=new Size(190,46)};
+ readonly Dictionary<TabPage,Form> pages=new Dictionary<TabPage,Form>();
+ public ExplorerForm(Icon icon){Text="拾景 · 探索";Icon=icon;Size=new Size(1180,800);MinimumSize=new Size(1110,700);StartPosition=FormStartPosition.CenterParent;BackColor=Theme.Background;Font=new Font("Microsoft YaHei UI",10);Padding=new Padding(16);Controls.Add(tabs);
+  tabs.TabPages.Add(new TabPage("创意工坊"){Tag="steam",BackColor=Theme.Background});tabs.TabPages.Add(new TabPage("精选与私藏壁纸"){Tag=QuarkSources.NewShare,BackColor=Theme.Background});tabs.TabPages.Add(new TabPage("原动态壁纸库"){Tag=QuarkSources.DefaultShare,BackColor=Theme.Background});
+  tabs.DrawItem+=delegate(object sender,DrawItemEventArgs e){bool selected=e.Index==tabs.SelectedIndex;using(var fill=new SolidBrush(selected?Theme.Surface:Theme.Background))e.Graphics.FillRectangle(fill,e.Bounds);TextRenderer.DrawText(e.Graphics,tabs.TabPages[e.Index].Text,Font,e.Bounds,selected?Theme.Text:Theme.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);if(selected)using(var pen=new Pen(Theme.Accent,3))e.Graphics.DrawLine(pen,e.Bounds.Left+22,e.Bounds.Bottom-3,e.Bounds.Right-22,e.Bounds.Bottom-3);};
+  tabs.SelectedIndexChanged+=delegate{ShowLibrary();tabs.Invalidate();};Shown+=delegate{ShowLibrary();};
+ }
+ void ShowLibrary(){var tab=tabs.SelectedTab;if(tab==null||pages.ContainsKey(tab))return;string share=(string)tab.Tag;Form content;
+  if(share=="steam")content=new WorkshopForm(Icon);
+  else{
+   content=new QuarkDirectoryForm(Icon,share==QuarkSources.NewShare?QuarkSources.NewRoot:QuarkDirectoryClient.LibraryId,tab.Text,share);
+   var heading=new FlowLayoutPanel{Dock=DockStyle.Top,Height=60,Padding=new Padding(20,12,0,0),WrapContents=false};var draw=new SoftButton{Text="随机五张",Width=120,Height=38};draw.Click+=delegate{new RandomWallpapersForm(share,Icon).Show();};heading.Controls.Add(draw);heading.Controls.Add(new Label{Text="直接抽取随机文件路径 · 支持逐张重抽",AutoSize=true,ForeColor=Theme.Muted,Margin=new Padding(10,9,0,0)});tab.Controls.Add(heading);
+  }
+  content.TopLevel=false;content.FormBorderStyle=FormBorderStyle.None;content.MinimumSize=Size.Empty;content.Dock=DockStyle.Fill;pages.Add(tab,content);tab.Controls.Add(content);content.BringToFront();content.Show();
+ }
+}
 class WorkshopForm : Form {
  readonly WorkshopClient client=new WorkshopClient();readonly CancellationTokenSource lifetime=new CancellationTokenSource();CancellationTokenSource coverCancel;
  readonly TextBox search=new TextBox();readonly ListView list=new BufferedDirectoryList();readonly PictureBox cover=new PictureBox {Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Theme.Surface};
@@ -55,7 +72,7 @@ class WorkshopForm : Form {
   prev.Click+=async delegate{if(page>1){page--;await Browse();}};next.Click+=async delegate{page++;await Browse();};list.SelectedIndexChanged+=async delegate{await SelectionChanged();};
   steam.Click+=delegate{var item=Selected;if(item!=null)System.Diagnostics.Process.Start(item.Page);};direct.Click+=delegate{QueueDownload();};progress.Click+=delegate{ShowProgress();};import.Click+=async delegate{await ImportLocal();};Shown+=async delegate{await Browse();};
   downloadTimer.Tick+=delegate{string text=WorkshopDownloads.Shared.Status;if(text!=lastDownloadStatus){lastDownloadStatus=text;status.Text=text;}};downloadTimer.Start();
-  FormClosed+=delegate{downloadTimer.Dispose();lifetime.Cancel();if(coverCancel!=null)coverCancel.Cancel();client.Dispose();if(cover.Image!=null)cover.Image.Dispose();};UpdateButtons();
+  Disposed+=delegate{downloadTimer.Dispose();lifetime.Cancel();if(coverCancel!=null)coverCancel.Cancel();client.Dispose();if(cover.Image!=null)cover.Image.Dispose();};UpdateButtons();
  }
  void UpdateButtons(){var item=Selected;bool enabled=!loading&&!downloading;prev.Enabled=enabled&&page>1;next.Enabled=enabled;direct.Enabled=enabled&&item!=null&&item.Video;steam.Enabled=enabled&&item!=null;import.Enabled=enabled&&item!=null&&item.Video;}
  async Task Browse(){if(loading||downloading)return;loading=true;UpdateButtons();status.Text="正在读取 Steam 创意工坊……";try{var match=Regex.Match(query??"",@"^(?:https://steamcommunity\.com/sharedfiles/filedetails/\?id=)?(\d{1,20})(?:&.*)?$");var items=match.Success?await client.DetailsAsync(new[]{match.Groups[1].Value},lifetime.Token):await client.BrowseAsync(query,page,lifetime.Token);if(IsDisposed)return;list.BeginUpdate();list.Items.Clear();foreach(var item in items){var row=new ListViewItem(item.title){Tag=item};row.SubItems.Add(item.Video?"视频":"不兼容");list.Items.Add(row);}list.EndUpdate();status.Text="第 "+page+" 页 · "+items.Count+" 个作品 · 预览为封面；此入口仅下载视频类作品。";if(list.Items.Count>0)list.Items[0].Selected=true;}catch(OperationCanceledException){}catch(Exception e){if(!IsDisposed)status.Text="读取失败："+e.Message;}finally{loading=false;if(!IsDisposed)UpdateButtons();}}
