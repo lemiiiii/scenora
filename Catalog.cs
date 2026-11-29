@@ -120,6 +120,21 @@ public class CatalogStore {
             return true;
         });
     }
+    public List<WallpaperEntry> InstallRandomBatch(List<WallpaperEntry> incoming,string staging) {
+        return Locked(delegate {
+            if(incoming.Count!=5||incoming.Select(e=>e.Id).Distinct().Count()!=5)throw new IOException("需要五个不同的新壁纸，旧壁纸未删除。");
+            var c=ReadUnlocked();
+            foreach(var e in incoming){if(!IsImagePath(e.FileName)&&!IsVideoPath(e.FileName))throw new IOException("随机更新仅支持图片和视频。");if(c.Entries.Any(x=>x.Id==e.Id&&Cached(x)))throw new IOException("文件已存在于图库，请重新抽选；旧壁纸未删除。");string path=Path.Combine(staging,Path.GetFileName(LocalPath(e)));if(!File.Exists(path)||new FileInfo(path).Length!=e.Bytes||HashFile(path)!=e.Id)throw new IOException("原文件校验失败，旧壁纸未删除。");}
+            var old=c.Entries.Where(Cached).OrderBy(e=>e.Favorite).ThenBy(e=>e.AddedUtc,StringComparer.Ordinal).Take(5).ToList();
+            var moved=new List<string>();
+            try{
+                foreach(var e in incoming){string dest=LocalPath(e);File.Move(Path.Combine(staging,e.FileName),dest);moved.Add(dest);var previous=c.Entries.FirstOrDefault(x=>x.Id==e.Id);if(previous!=null){e.Favorite=previous.Favorite;c.Entries.Remove(previous);}c.Entries.Add(e);if(!c.SeenKeys.Contains(e.SourceKey))c.SeenKeys.Add(e.SourceKey);}
+                Save(c);
+            }catch{foreach(string path in moved)if(File.Exists(path))File.Move(path,Path.Combine(staging,Path.GetFileName(path)));throw;}
+            // Caller switches the renderer before deleting; never wait for UI while holding this mutex.
+            return old;
+        });
+    }
     public object Execute(CatalogRequest r) {
         if(r.Action=="status")return new { root=Root, limit=(int?)null, catalog=Read(), cached=Directory.GetFiles(Videos).Length };
         return Locked<object>(delegate {

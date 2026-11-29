@@ -23,6 +23,8 @@ public class Preferences {
     public bool Rotate = true;
     public bool Random = false;
     public bool IdleDownload = true;
+    public bool ScreenSaver = false;
+    public int ScreenSaverMinutes = 10;
     public string Current = "";
 }
 
@@ -231,6 +233,10 @@ class MainForm : Forms.Form {
     readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
     readonly Random rng = new Random();
     Player player;
+    WallpaperScreenSaver saver;
+    uint saverAttempt;
+    bool replacingRandom;
+    readonly HashSet<string> randomDeleting=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     bool exiting, paused, testing;
     int testPhase, openedCount;
     string[] files = new string[0];
@@ -276,12 +282,17 @@ class MainForm : Forms.Form {
         var idleOption=new Forms.CheckBox {Text="闲置 10 分钟后更新",AutoSize=true,Checked=prefs.IdleDownload,FlatStyle=Forms.FlatStyle.Flat,Margin=new Forms.Padding(24,5,0,0)};
         updater=new IdleUpdater(catalog,delegate(string message){if(!IsDisposed)BeginInvoke(new Action(delegate {SetStatus(message);}));});updater.Enabled=prefs.IdleDownload;
         idleOption.CheckedChanged+=delegate {prefs.IdleDownload=idleOption.Checked;updater.Enabled=idleOption.Checked;Save();};options.Controls.Add(idleOption);
-        var settingsWindow=new Forms.Form {Text="拾景设置",Icon=appIcon,Size=new Size(430,350),FormBorderStyle=Forms.FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,StartPosition=Forms.FormStartPosition.CenterParent,BackColor=Theme.Background,ForeColor=Theme.Text,Font=Font};
+        var settingsWindow=new Forms.Form {Text="拾景设置",Icon=appIcon,Size=new Size(470,490),FormBorderStyle=Forms.FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,StartPosition=Forms.FormStartPosition.CenterParent,BackColor=Theme.Background,ForeColor=Theme.Text,Font=Font};
         options.Controls.Clear();options.Padding=new Forms.Padding(24);options.FlowDirection=Forms.FlowDirection.TopDown;options.WrapContents=false;
         var rotationRow=new Forms.FlowLayoutPanel {Width=350,Height=48,Margin=Forms.Padding.Empty};
         rotate.Margin=new Forms.Padding(0,5,14,0);rotationRow.Controls.AddRange(new Forms.Control[]{rotate,minutes,new Forms.Label {Text="小时",AutoSize=true,Margin=new Forms.Padding(0,5,0,0)}});
         options.Controls.Add(rotationRow);options.Controls.Add(random);options.Controls.Add(favoritesOnly);options.Controls.Add(idleOption);
         random.Margin=favoritesOnly.Margin=idleOption.Margin=new Forms.Padding(0,8,0,12);
+        var saverOption=new Forms.CheckBox {Text="启用屏保（拾景运行时）",AutoSize=true,Checked=prefs.ScreenSaver,Margin=new Forms.Padding(0,8,0,12)};
+        var saverMinutes=new Forms.NumericUpDown {Minimum=1,Maximum=240,Value=Math.Max(1,Math.Min(240,prefs.ScreenSaverMinutes)),Width=64};
+        var saverRow=new Forms.FlowLayoutPanel {Width=400,Height=46};saverRow.Controls.Add(new Forms.Label{Text="闲置分钟",AutoSize=true,Margin=new Forms.Padding(0,8,10,0)});saverRow.Controls.Add(saverMinutes);saverRow.Controls.Add(Button("预览屏保",delegate{StartScreenSaver();}));
+        saverOption.CheckedChanged+=delegate{prefs.ScreenSaver=saverOption.Checked;Save();};saverMinutes.ValueChanged+=delegate{prefs.ScreenSaverMinutes=(int)saverMinutes.Value;Save();};options.Controls.Add(saverOption);options.Controls.Add(saverRow);
+        options.Controls.Add(new Forms.Label{Text="屏保使用另一张本地壁纸；移动鼠标或按键退出。",AutoSize=true,ForeColor=Theme.Muted});
         settingsWindow.Controls.Add(options);var settingsButton=new GearButton {Anchor=Forms.AnchorStyles.Right|Forms.AnchorStyles.Top};settingsButton.Click+=delegate {settingsWindow.ShowDialog(this);};settingsButton.Anchor=Forms.AnchorStyles.Top|Forms.AnchorStyles.Right;settingsButton.Location=new Point(ClientSize.Width-42,10);Controls.Add(settingsButton);settingsButton.BringToFront();
         FormClosed+=delegate {settingsWindow.Dispose();};
         var favoriteBar=new Forms.FlowLayoutPanel {Dock=Forms.DockStyle.Fill,WrapContents=false,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(0,12,0,0)};
@@ -292,8 +303,9 @@ class MainForm : Forms.Form {
         layout.Controls.Add(favoriteBar,0,4);
         status.Dock=Forms.DockStyle.Fill; status.ForeColor=Theme.Muted; status.Text="原文件播放 · 本地数量不限 · 每日更新五份"; var footer=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,RowCount=2,ColumnCount=1};footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,24));footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));footer.Controls.Add(status,0,0);downloadStatus.Dock=Forms.DockStyle.Fill;downloadStatus.ForeColor=Theme.Muted;footer.Controls.Add(downloadStatus,0,1);layout.Controls.Add(footer,0,5);
         rotate.CheckedChanged+=delegate { Safe(Configure); }; minutes.ValueChanged+=delegate { Safe(Configure); }; random.CheckedChanged+=delegate { Safe(Configure); };
-        timer.Tick+=delegate { if(!paused && player!=null) Safe(Next); };
-        health.Interval=1000; health.Tick+=delegate {downloadStatus.Text=WorkshopDownloads.Shared.PendingCount>0?WorkshopDownloads.Shared.Status:WallpaperDownloads.Shared.Status; if(showRequest.WaitOne(0))RestoreFromTray(); Safe(RefreshLibrary); if(DateTime.UtcNow>=nextScan)ScanLocalFiles(); updater.Tick(); }; health.Start();
+        timer.Tick+=delegate { if(!paused && player!=null && saver==null && !replacingRandom) Safe(Next); };
+        health.Interval=1000; health.Tick+=delegate {downloadStatus.Text=RandomWallpaperDownloads.Busy?RandomWallpaperDownloads.Status:WorkshopDownloads.Shared.PendingCount>0?WorkshopDownloads.Shared.Status:WallpaperDownloads.Shared.PendingCount>0?WallpaperDownloads.Shared.Status:(!string.IsNullOrEmpty(RandomWallpaperDownloads.Status)?RandomWallpaperDownloads.Status:WallpaperDownloads.Shared.Status); if(showRequest.WaitOne(0))RestoreFromTray(); Safe(RefreshLibrary); if(DateTime.UtcNow>=nextScan)ScanLocalFiles(); if(!RandomWallpaperDownloads.Busy&&saver==null)updater.Tick(); CheckScreenSaver(); }; health.Start();
+        RandomWallpaperDownloads.Apply=ApplyRandomBatch;
         tray.Icon=appIcon; tray.Text="拾景"; tray.Visible=true;
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("打开拾景",null,delegate { RestoreFromTray(); });
@@ -302,7 +314,7 @@ class MainForm : Forms.Form {
         tray.ContextMenuStrip=menu; tray.DoubleClick+=delegate { RestoreFromTray(); };
         // Use the standard Windows taskbar behavior when minimized.
         FormClosing+=delegate(object s, Forms.FormClosingEventArgs e) { if(!exiting && e.CloseReason==Forms.CloseReason.UserClosing) { e.Cancel=true; HideToTray(); tray.ShowBalloonTip(1500,"拾景仍在播放","右键托盘图标选择“关闭软件”即可退出并恢复原桌面。",Forms.ToolTipIcon.Info); } };
-        FormClosed+=delegate {QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
+        FormClosed+=delegate {RandomWallpaperDownloads.Stop();if(saver!=null)saver.Close();QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
         LoadFiles(); Configure();
         Shown+=delegate { if(files.Length>0) Safe(PlaySelected); Activate();list.Focus(); if(testing) { testTimer.Interval=8000; testTimer.Tick+=TestTick; testTimer.Start(); } };
     }
@@ -321,6 +333,22 @@ class MainForm : Forms.Form {
         string detail=catalog.Cached(item)?(CatalogStore.IsImagePath(item.FileName)?"静态图片  ·  ":"动态视频  ·  ")+(item.Bytes/1048576.0).ToString("F1")+" MB":"已收藏  ·  缓存已清理，可从来源找回";
         Forms.TextRenderer.DrawText(e.Graphics,detail,Font,new Rectangle(e.Bounds.X+22,e.Bounds.Y+28,e.Bounds.Width-80,20),Theme.Muted,Forms.TextFormatFlags.EndEllipsis);
         if(item.Favorite)Forms.TextRenderer.DrawText(e.Graphics,"♥",Font,new Rectangle(e.Bounds.Right-46,e.Bounds.Y+14,24,24),Theme.Text);
+    }
+    void CheckScreenSaver(){if(!prefs.ScreenSaver||saver!=null||replacingRandom)return;uint stamp=WallpaperScreenSaver.InputStamp();if(WallpaperScreenSaver.IdleMilliseconds>=(uint)prefs.ScreenSaverMinutes*60000&&stamp!=saverAttempt){saverAttempt=stamp;Safe(StartScreenSaver);}}
+    void StartScreenSaver(){if(saver!=null)return;var candidates=WallpaperScreenSaver.Candidates(catalog,current);if(candidates.Length==0){SetStatus("屏保需要至少另一张已下载的壁纸。");return;}saver=new WallpaperScreenSaver(candidates[rng.Next(candidates.Length)]);var desktopPlayer=player;bool resume=desktopPlayer!=null&&CatalogStore.IsVideoPath(current);if(resume)desktopPlayer.Pause();saver.FormClosed+=delegate{saver=null;if(resume&&player==desktopPlayer&&!exiting)desktopPlayer.Play();};saver.Show();}
+    async Task ApplyRandomBatch(List<WallpaperEntry> incoming,string staging){
+        replacingRandom=true;
+        try {
+            if(saver!=null)saver.Close();
+            var old=await Task.Run(()=>catalog.InstallRandomBatch(incoming,staging));foreach(var e in old)randomDeleting.Add(catalog.LocalPath(e));LoadFiles();
+            if(old.Any(e=>string.Equals(catalog.LocalPath(e),current,StringComparison.OrdinalIgnoreCase))){string next=catalog.LocalPath(incoming[0]);Play(next);var renderer=player;await renderer.WaitForReadyAsync(next);if(player!=renderer||!string.Equals(current,next,StringComparison.OrdinalIgnoreCase))throw new IOException("新壁纸已导入，但切换未完成，旧壁纸尚未清理。");}
+            foreach(var entry in old){
+                if(entry.Favorite)await ThumbnailStore.EnsureAsync(catalog,entry,CancellationToken.None);
+                // User can click the library during downloads; protect the active wallpaper during cleanup too.
+                if(string.Equals(current,catalog.LocalPath(entry),StringComparison.OrdinalIgnoreCase))throw new IOException("新壁纸已导入；旧壁纸正在使用，本次清理已停止。");
+                await Task.Run(()=>catalog.DeleteCached(entry.Id));
+            }LoadFiles();
+        } finally{randomDeleting.Clear();replacingRandom=false;}
     }
     void HideToTray() { Hide(); ShowInTaskbar=false; }
     void RestoreFromTray() { ShowInTaskbar=true; Show(); WindowState=Forms.FormWindowState.Normal; Activate(); }
@@ -354,7 +382,7 @@ class MainForm : Forms.Form {
         UpdateHeart();
     }
     async void DeleteSelected() {
-        if(deleting||list.SelectedIndex<0)return;var entry=visibleEntries[list.SelectedIndex];
+        if(deleting||replacingRandom||list.SelectedIndex<0)return;var entry=visibleEntries[list.SelectedIndex];
         if(!catalog.Cached(entry)){SetStatus("该壁纸的本地文件已经不存在。");return;}
         string original=catalog.LocalPath(entry);deleting=true;deletingPath=original;
         try {
@@ -402,12 +430,15 @@ class MainForm : Forms.Form {
         if(player!=null&&player.Host!=IntPtr.Zero&&!DesktopHost.IsWindow(player.Host)) { Stop(); SetStatus("桌面进程发生变化，双击壁纸重新连接。"); }
     }
     void PlaySelected() {
+        if(replacingRandom){SetStatus("正在完成随机壁纸切换，请稍候。");return;}
         if(list.SelectedIndex<0) { SetStatus("请先将图片或视频加入图库。"); return; }
         var e=visibleEntries[list.SelectedIndex];
         if(!catalog.Cached(e)) { OpenSource(); return; }
         Play(catalog.LocalPath(e));
     }
     void Play(string file) {
+        if(randomDeleting.Contains(file)){SetStatus("该旧壁纸正在清理，请选择其他壁纸。");return;}
+        if(saver!=null)saver.Close();
         if(player!=null&&player.IsReady(file)){SetStatus("正在显示所选壁纸。");return;}
         if(deleting&&string.Equals(file,deletingPath,StringComparison.OrdinalIgnoreCase)){SetStatus("该壁纸正在删除，请选择其他壁纸。");return;}
         if(player==null) player=new Player(delegate(string msg) { Log(msg); if(msg.StartsWith("ERROR")) { timer.Stop(); SetStatus("视频播放失败："+msg); } },delegate { openedCount++; var entry=catalog.Read().Entries.FirstOrDefault(e=>catalog.LocalPath(e)==current); SetStatus("原画播放："+(entry==null?Path.GetFileName(current):entry.Title)); });
@@ -416,6 +447,7 @@ class MainForm : Forms.Form {
         list.SelectedIndex=Array.FindIndex(visibleEntries,e=>catalog.LocalPath(e)==file); SetStatus("正在加载原文件"); Log("PLAY "+file+" HOST="+player.Host);
     }
     void Next() {
+        if(replacingRandom)return;
         if(files.Length==0)return;
         int i=Array.IndexOf(files,current);
         int n=(i+1)%files.Length;

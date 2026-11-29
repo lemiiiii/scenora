@@ -58,7 +58,8 @@ public sealed class IdleUpdater : IDisposable {
             if(chosen.Count<5)throw new IOException("没有五个未下载过的新视频，本次不替换。");
             await WaitIdle(cancel);
             foreach(var old in store.Read().Entries.Where(e=>store.Cached(e)&&CatalogStore.IsVideoPath(e.FileName)).OrderBy(e=>e.Favorite).ThenBy(e=>e.AddedUtc,StringComparer.Ordinal).Take(5).Where(e=>e.Favorite))await ThumbnailStore.EnsureAsync(store,old,cancel);
-            await Task.Run(()=>store.ReplaceBatch(chosen,staging),cancel);
+            await RandomWallpaperDownloads.BatchGate.WaitAsync(cancel);
+            try {await Task.Run(()=>store.ReplaceBatch(chosen,staging),cancel);}finally{RandomWallpaperDownloads.BatchGate.Release();}
         }} finally {foreach(string path in Directory.GetFiles(staging)){if(Path.GetExtension(path)==".part"||CatalogStore.IsVideoPath(path))try{File.Delete(path);}catch(IOException){}}}
     }
     public static async Task DownloadOriginalAsync(string url,string path,long expected,CancellationToken cancel,Func<CancellationToken,Task> wait,Action<int> progress,HttpClient session=null,Action<string> verifiedHash=null) {
