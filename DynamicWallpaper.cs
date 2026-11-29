@@ -24,6 +24,7 @@ public class Preferences {
     public bool Random = false;
     public bool IdleDownload = true;
     public bool ScreenSaver = false;
+    public bool LockScreen = true;
     public int ScreenSaverMinutes = 10;
     public string Current = "";
 }
@@ -234,6 +235,7 @@ class MainForm : Forms.Form {
     readonly Random rng = new Random();
     Player player;
     WallpaperScreenSaver saver;
+    LockScreenWallpaper lockScreen;
     uint saverAttempt;
     bool replacingRandom;
     readonly HashSet<string> randomDeleting=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -248,6 +250,7 @@ class MainForm : Forms.Form {
         Directory.CreateDirectory(library);
         try { using(var f=File.OpenRead(settingsFile)) prefs=(Preferences)new XmlSerializer(typeof(Preferences)).Deserialize(f); } catch { }
         if(prefs.Version<2) { prefs.Minutes=360; prefs.Version=2; }
+        lockScreen=new LockScreenWallpaper(catalog,()=>current){Enabled=prefs.LockScreen};
         QuarkBrowser.Initialize(this);
         Text="拾景";
         Icon=appIcon;
@@ -282,8 +285,8 @@ class MainForm : Forms.Form {
         var idleOption=new Forms.CheckBox {Text="闲置 10 分钟后更新",AutoSize=true,Checked=prefs.IdleDownload,FlatStyle=Forms.FlatStyle.Flat,Margin=new Forms.Padding(24,5,0,0)};
         updater=new IdleUpdater(catalog,delegate(string message){if(!IsDisposed)BeginInvoke(new Action(delegate {SetStatus(message);}));});updater.Enabled=prefs.IdleDownload;
         idleOption.CheckedChanged+=delegate {prefs.IdleDownload=idleOption.Checked;updater.Enabled=idleOption.Checked;Save();};options.Controls.Add(idleOption);
-        var settingsWindow=new Forms.Form {Text="拾景设置",Icon=appIcon,Size=new Size(470,490),FormBorderStyle=Forms.FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,StartPosition=Forms.FormStartPosition.CenterParent,BackColor=Theme.Background,ForeColor=Theme.Text,Font=Font};
-        options.Controls.Clear();options.Padding=new Forms.Padding(24);options.FlowDirection=Forms.FlowDirection.TopDown;options.WrapContents=false;
+        var settingsWindow=new Forms.Form {Text="拾景设置",Icon=appIcon,Size=new Size(490,620),FormBorderStyle=Forms.FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,StartPosition=Forms.FormStartPosition.CenterParent,BackColor=Theme.Background,ForeColor=Theme.Text,Font=Font};
+        options.Controls.Clear();options.AutoScroll=true;options.Padding=new Forms.Padding(24);options.FlowDirection=Forms.FlowDirection.TopDown;options.WrapContents=false;
         var rotationRow=new Forms.FlowLayoutPanel {Width=350,Height=48,Margin=Forms.Padding.Empty};
         rotate.Margin=new Forms.Padding(0,5,14,0);rotationRow.Controls.AddRange(new Forms.Control[]{rotate,minutes,new Forms.Label {Text="小时",AutoSize=true,Margin=new Forms.Padding(0,5,0,0)}});
         options.Controls.Add(rotationRow);options.Controls.Add(random);options.Controls.Add(favoritesOnly);options.Controls.Add(idleOption);
@@ -293,6 +296,10 @@ class MainForm : Forms.Form {
         var saverRow=new Forms.FlowLayoutPanel {Width=400,Height=46};saverRow.Controls.Add(new Forms.Label{Text="闲置分钟",AutoSize=true,Margin=new Forms.Padding(0,8,10,0)});saverRow.Controls.Add(saverMinutes);saverRow.Controls.Add(Button("预览屏保",delegate{StartScreenSaver();}));
         saverOption.CheckedChanged+=delegate{prefs.ScreenSaver=saverOption.Checked;Save();};saverMinutes.ValueChanged+=delegate{prefs.ScreenSaverMinutes=(int)saverMinutes.Value;Save();};options.Controls.Add(saverOption);options.Controls.Add(saverRow);
         options.Controls.Add(new Forms.Label{Text="屏保使用另一张本地壁纸；移动鼠标或按键退出。",AutoSize=true,ForeColor=Theme.Muted});
+        var lockOption=new Forms.CheckBox{Text="使用拾景壁纸作为 Windows 锁屏",AutoSize=true,Checked=prefs.LockScreen,Margin=new Forms.Padding(0,20,0,12)};
+        lockOption.CheckedChanged+=delegate{prefs.LockScreen=lockOption.Checked;lockScreen.Enabled=lockOption.Checked;Save();lockScreen.Tick();};options.Controls.Add(lockOption);
+        options.Controls.Add(Button("锁屏换一张",delegate{if(!prefs.LockScreen){lockOption.Checked=true;}lockScreen.Refresh();lockScreen.Tick();}));
+        var lockInfo=new Forms.Label{AutoSize=true,MaximumSize=new Size(410,0),ForeColor=Theme.Muted,Margin=new Forms.Padding(0,12,0,0)};options.Controls.Add(lockInfo);
         settingsWindow.Controls.Add(options);var settingsButton=new GearButton {Anchor=Forms.AnchorStyles.Right|Forms.AnchorStyles.Top};settingsButton.Click+=delegate {settingsWindow.ShowDialog(this);};settingsButton.Anchor=Forms.AnchorStyles.Top|Forms.AnchorStyles.Right;settingsButton.Location=new Point(ClientSize.Width-42,10);Controls.Add(settingsButton);settingsButton.BringToFront();
         FormClosed+=delegate {settingsWindow.Dispose();};
         var favoriteBar=new Forms.FlowLayoutPanel {Dock=Forms.DockStyle.Fill,WrapContents=false,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(0,12,0,0)};
@@ -304,7 +311,7 @@ class MainForm : Forms.Form {
         status.Dock=Forms.DockStyle.Fill; status.ForeColor=Theme.Muted; status.Text="原文件播放 · 本地数量不限 · 每日更新五份"; var footer=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,RowCount=2,ColumnCount=1};footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,24));footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));footer.Controls.Add(status,0,0);downloadStatus.Dock=Forms.DockStyle.Fill;downloadStatus.ForeColor=Theme.Muted;footer.Controls.Add(downloadStatus,0,1);layout.Controls.Add(footer,0,5);
         rotate.CheckedChanged+=delegate { Safe(Configure); }; minutes.ValueChanged+=delegate { Safe(Configure); }; random.CheckedChanged+=delegate { Safe(Configure); };
         timer.Tick+=delegate { if(!paused && player!=null && saver==null && !replacingRandom) Safe(Next); };
-        health.Interval=1000; health.Tick+=delegate {downloadStatus.Text=RandomWallpaperDownloads.Busy?RandomWallpaperDownloads.Status:WorkshopDownloads.Shared.PendingCount>0?WorkshopDownloads.Shared.Status:WallpaperDownloads.Shared.PendingCount>0?WallpaperDownloads.Shared.Status:(!string.IsNullOrEmpty(RandomWallpaperDownloads.Status)?RandomWallpaperDownloads.Status:WallpaperDownloads.Shared.Status); if(showRequest.WaitOne(0))RestoreFromTray(); Safe(RefreshLibrary); if(DateTime.UtcNow>=nextScan)ScanLocalFiles(); if(!RandomWallpaperDownloads.Busy&&saver==null)updater.Tick(); CheckScreenSaver(); }; health.Start();
+        health.Interval=1000; health.Tick+=delegate {downloadStatus.Text=RandomWallpaperDownloads.Busy?RandomWallpaperDownloads.Status:WorkshopDownloads.Shared.PendingCount>0?WorkshopDownloads.Shared.Status:WallpaperDownloads.Shared.PendingCount>0?WallpaperDownloads.Shared.Status:(!string.IsNullOrEmpty(RandomWallpaperDownloads.Status)?RandomWallpaperDownloads.Status:WallpaperDownloads.Shared.Status); if(showRequest.WaitOne(0))RestoreFromTray(); Safe(RefreshLibrary); if(DateTime.UtcNow>=nextScan)ScanLocalFiles(); if(!RandomWallpaperDownloads.Busy&&saver==null)updater.Tick(); CheckScreenSaver(); lockScreen.Tick();lockInfo.Text=lockScreen.Status; }; health.Start();
         RandomWallpaperDownloads.Apply=ApplyRandomBatch;
         tray.Icon=appIcon; tray.Text="拾景"; tray.Visible=true;
         var menu=new Forms.ContextMenuStrip();
@@ -314,7 +321,7 @@ class MainForm : Forms.Form {
         tray.ContextMenuStrip=menu; tray.DoubleClick+=delegate { RestoreFromTray(); };
         // Use the standard Windows taskbar behavior when minimized.
         FormClosing+=delegate(object s, Forms.FormClosingEventArgs e) { if(!exiting && e.CloseReason==Forms.CloseReason.UserClosing) { e.Cancel=true; HideToTray(); tray.ShowBalloonTip(1500,"拾景仍在播放","右键托盘图标选择“关闭软件”即可退出并恢复原桌面。",Forms.ToolTipIcon.Info); } };
-        FormClosed+=delegate {RandomWallpaperDownloads.Stop();if(saver!=null)saver.Close();QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
+        FormClosed+=delegate {lockScreen.Dispose();RandomWallpaperDownloads.Stop();if(saver!=null)saver.Close();QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
         LoadFiles(); Configure();
         Shown+=delegate { if(files.Length>0) Safe(PlaySelected); Activate();list.Focus(); if(testing) { testTimer.Interval=8000; testTimer.Tick+=TestTick; testTimer.Start(); } };
     }
