@@ -1,4 +1,4 @@
-<p align="center"><img src="Shijing-icon.png" width="96" alt="拾景图标"></p>
+﻿<p align="center"><img src="Shijing-icon.png" width="96" alt="拾景图标"></p>
 <h1 align="center">拾景 · Scenora</h1>
 <p align="center">面向 Wallpaper Engine 壁纸生态，以低系统资源占用为目标的 Windows 轻量壁纸工具。</p>
 
@@ -17,7 +17,7 @@
 - **轮播与收藏**：默认每 6 小时切换，可设置随机顺序、只看喜欢；喜欢列表含缩略图，支持取消喜欢及找回来源。
 - **夸克目录浏览**：直接读取文件列表，支持文件夹导航、搜索、图片/封面预览和下载队列。关闭目录面板不取消下载。
 - **MPKG 自动识别**：下载视频包后提取内嵌视频，场景包保留原包交给兼容渲染器；不需单独导入按钮。
-- **创意工坊探索**：搜索和查看封面，导入已通过官方途径下载的视频作品。
+- **创意工坊探索**：搜索或粘贴作品链接，查看封面，排队下载视频原文件并自动入库；支持 Steam 手机扫码，关闭探索窗口后继续下载。
 - **桌面与托盘**：保留桌面图标；最小化进入任务栏，关闭窗口收起到托盘，托盘菜单才真正退出。
 - **资源管理**：视频播放器按需启动；切到场景后保留 30 秒供快速切回，再释放闲置视频进程。退出时清理子播放器。
 - **可复制信息**：下载状态、目录及选中文件路径可选中复制；失焦清除选区。
@@ -49,6 +49,7 @@
 git clone https://github.com/lemiiiii/scenora.git
 cd scenora
 .\Setup-Dependencies.ps1
+.\Setup-Workshop.ps1  # 安装创意工坊下载组件
 .\Build.ps1
 .\Shijing.exe
 ```
@@ -87,7 +88,15 @@ cd scenora
 
 ### 创意工坊
 
-“探索”提供官方作品搜索和封面。只有接口确实提供公开视频地址时才能直接下载；否则需要在 Steam / Wallpaper Engine 中正常获取，再使用“导入已下载”。目前该导入入口面向视频项目，不代表支持所有 `scene.pkg`、网页或交互作品。
+“探索”支持搜索视频作品，也可在搜索框粘贴作品链接或编号。选中作品后点击“下载壁纸”，任务进入独立队列；可继续浏览、操作主面板或关闭探索窗口。完成后原视频自动加入图库，不转码。
+
+提供公开原文件地址的作品使用 HTTPS 下载；其余通过独立的 [SteamRE/DepotDownloader](https://github.com/SteamRE/DepotDownloader) 3.4.0 从 Steam 获取文件。运行 `Setup-Workshop.ps1` 安装固定版本的 Windows x64 自包含组件，并校验 SHA-256；它无需安装 Steam 客户端，仅下载期间启动。
+
+默认勾选“Steam 扫码下载”：打开“下载进度”，使用 **Steam 手机应用**扫描其中的二维码。当前每项需要登录的任务独立扫码，不保存密码或持久登录令牌；关闭进度窗口不会取消下载，重新点击“下载进度”可继续查看。取消勾选则尝试匿名下载，**不代表所有作品支持匿名获取**。账号需具有相应内容的访问权限；扫码成功也不保证下载成功。没有内置共享账号或第三方下载站。
+
+“下载进度”显示下载器原始信息，可取消全部工坊任务。真正退出拾景会停止下载、清理当前任务临时文件，不支持退出后续传。临时数据位于 `E:\ShijingWallpapers\steam-downloads`，成功后只将视频原文件导入图库，删除任务剩余文件。
+
+首版仅处理视频作品，保留“在 Steam 中获取”和“导入已下载”作为备用途径。不将场景 `.pkg`、网页或交互作品转换成 MP4；拾景已有 MPKG 兼容渲染能力与此下载入口的支持范围不同。
 
 ## 数据位置
 
@@ -109,7 +118,7 @@ cd scenora
 | `DynamicWallpaper.cs` | 主窗口、轮播与桌面播放器 |
 | `Catalog.cs` / `IdleUpdater.cs` | 图库、去重与每日批次替换 |
 | `QuarkDirectory.cs` / `QuarkBrowser.cs` | 分享目录、预览地址与网页登录下载 |
-| `WallpaperDownloads.cs` | 独立于目录窗口的后台下载队列 |
+| `WallpaperDownloads.cs` / `WorkshopDownloads.cs` | 夸克及工坊独立后台下载队列、Steam 扫码进度 |
 | `MpkgImporter.cs` / `SceneSurface.cs` | 包识别及场景渲染窗口 |
 | `Favorites.cs` / `Theme.cs` | 收藏缩略图、界面和可选择文本 |
 | `RendererLifetime.cs` | Windows Job Object 子进程清理 |
@@ -123,6 +132,10 @@ cd scenora
 # 需要 mpv；验证宿主异常退出后不残留播放器
 .\BuildCheck.ps1 RendererLifetimeChecks
 .\RendererLifetimeChecks.exe
+
+# 独立模拟下载器验证队列、原文件导入、失败和取消清理
+.\BuildCheck.ps1 WorkshopDownloadTests
+.\WorkshopDownloadTests.exe
 ```
 
 `NavigationChecks`、`PreviewChecks` 需要网络和可用的预设分享。桌面合成、图标层级和显示器适配还需要在真实 Windows 桌面上人工验证，不能仅凭编译成功判定。

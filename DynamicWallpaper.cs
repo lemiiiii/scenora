@@ -288,12 +288,12 @@ class MainForm : Forms.Form {
         favoritesOnly.Text="只看喜欢"; favoritesOnly.AutoSize=true; favoritesOnly.CheckedChanged+=delegate { Safe(LoadFiles); };
         favoritesOnly.FlatStyle=Forms.FlatStyle.Flat;favoritesOnly.ForeColor=Theme.Accent;favoritesOnly.Margin=new Forms.Padding(0,8,0,12);
         favoriteButton.Click+=delegate { Safe(ToggleFavorite); };
-        favoriteBar.Controls.AddRange(new Forms.Control[]{Button("每日更新目录",delegate { OpenDailyDirectory(); }),Button("探索",delegate {using(var explore=new WorkshopForm(appIcon))explore.ShowDialog(this);}),Button("查看来源目录",OpenSource),Button("打开 E 盘图库",delegate { Process.Start(catalog.Root); })});
+        favoriteBar.Controls.AddRange(new Forms.Control[]{Button("每日更新目录",delegate { OpenDailyDirectory(); }),Button("探索",delegate {new WorkshopForm(appIcon).Show(this);}),Button("查看来源目录",OpenSource),Button("打开 E 盘图库",delegate { Process.Start(catalog.Root); })});
         layout.Controls.Add(favoriteBar,0,4);
         status.Dock=Forms.DockStyle.Fill; status.ForeColor=Theme.Muted; status.Text="原文件播放 · 本地数量不限 · 每日更新五份"; var footer=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,RowCount=2,ColumnCount=1};footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,24));footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));footer.Controls.Add(status,0,0);downloadStatus.Dock=Forms.DockStyle.Fill;downloadStatus.ForeColor=Theme.Muted;footer.Controls.Add(downloadStatus,0,1);layout.Controls.Add(footer,0,5);
         rotate.CheckedChanged+=delegate { Safe(Configure); }; minutes.ValueChanged+=delegate { Safe(Configure); }; random.CheckedChanged+=delegate { Safe(Configure); };
         timer.Tick+=delegate { if(!paused && player!=null) Safe(Next); };
-        health.Interval=1000; health.Tick+=delegate {downloadStatus.Text=WallpaperDownloads.Shared.Status; if(showRequest.WaitOne(0))RestoreFromTray(); Safe(RefreshLibrary); if(DateTime.UtcNow>=nextScan)ScanLocalFiles(); updater.Tick(); }; health.Start();
+        health.Interval=1000; health.Tick+=delegate {downloadStatus.Text=WorkshopDownloads.Shared.PendingCount>0?WorkshopDownloads.Shared.Status:WallpaperDownloads.Shared.Status; if(showRequest.WaitOne(0))RestoreFromTray(); Safe(RefreshLibrary); if(DateTime.UtcNow>=nextScan)ScanLocalFiles(); updater.Tick(); }; health.Start();
         tray.Icon=appIcon; tray.Text="拾景"; tray.Visible=true;
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("打开拾景",null,delegate { RestoreFromTray(); });
@@ -302,7 +302,7 @@ class MainForm : Forms.Form {
         tray.ContextMenuStrip=menu; tray.DoubleClick+=delegate { RestoreFromTray(); };
         // Use the standard Windows taskbar behavior when minimized.
         FormClosing+=delegate(object s, Forms.FormClosingEventArgs e) { if(!exiting && e.CloseReason==Forms.CloseReason.UserClosing) { e.Cancel=true; HideToTray(); tray.ShowBalloonTip(1500,"拾景仍在播放","右键托盘图标选择“关闭软件”即可退出并恢复原桌面。",Forms.ToolTipIcon.Info); } };
-        FormClosed+=delegate {QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
+        FormClosed+=delegate {QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
         LoadFiles(); Configure();
         Shown+=delegate { if(files.Length>0) Safe(PlaySelected); Activate();list.Focus(); if(testing) { testTimer.Interval=8000; testTimer.Tick+=TestTick; testTimer.Start(); } };
     }

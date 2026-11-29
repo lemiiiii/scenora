@@ -1,4 +1,4 @@
-# Third-party components
+﻿# Third-party components
 
 ## WEwebLoader / dsh-mpkg-wallpaper renderer
 
@@ -28,3 +28,11 @@
 ## Scenora (拾景) code
 
 No separate license grant is currently specified for the original Scenora host code. Public repository visibility does not replace an explicit license. All third-party notices and license obligations remain applicable.
+
+## SteamRE DepotDownloader
+
+- Project and source: https://github.com/SteamRE/DepotDownloader
+- Release: `DepotDownloader_3.4.0`, Windows x64 self-contained build.
+- License: GNU GPL v2; its upstream LICENSE is retained by `Setup-Workshop.ps1` in `runtime/depot/`.
+- Invoked as a separate command-line process for Steam Workshop downloads. No source from the third-party downloader GUI projects or shared Steam account credentials is embedded.
+- Executable is not committed. The installer pins the official release archive and SHA-256. For redistribution, preserve upstream notices and comply with its license, including corresponding-source requirements.
