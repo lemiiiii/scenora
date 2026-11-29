@@ -1,5 +1,6 @@
 # Local state and credentials
 /data/
+/release/
 /quark-profile/
 /scene-profile/
 .env

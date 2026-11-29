@@ -1,0 +1,13 @@
+拾景 · Scenora 0.1.0 预览版
+
+本安装包需要联网，从原项目发行渠道下载 mpv 和 DepotDownloader，并校验 SHA-256。若缺少 WebView2，将从微软下载并安装官方运行时。
+
+要求：Windows 10 1809 / Windows 11 x64、.NET Framework 4.8、可写的 E 盘，CPU 支持 x86-64-v3（含 AVX2）。
+
+安装前请从拾景托盘菜单退出已有版本。安装为当前用户，无需管理员权限。首次使用 Steam 工坊或夸克下载时仍需本人登录并具有相应权限。
+
+壁纸及登录配置保存在 E:\ShijingWallpapers。卸载仅移除程序和运行组件，不删除个人壁纸、喜欢记录或登录配置。
+
+发布包尚未使用代码签名证书签名。请核对 GitHub 官方仓库和 SHA256SUMS.txt。
+
+第三方组件遵循各自许可证，详见安装目录的 THIRD_PARTY.md 及各组件 LICENSE。
