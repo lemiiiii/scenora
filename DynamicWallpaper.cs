@@ -262,7 +262,7 @@ class MainForm : Forms.Form {
         buttons.Controls.Add(Button("下一张",delegate { Next(); }));
         buttons.Controls.Add(Button("刷新列表",delegate { ScanLocalFiles(); }));
         buttons.Controls.Add(favoriteButton);
-        buttons.Controls.Add(Button("喜欢列表",delegate {using(var favorites=new FavoritesForm(catalog,appIcon,delegate(WallpaperEntry entry){if(catalog.Cached(entry))Play(catalog.LocalPath(entry));else {Uri uri;if(Uri.TryCreate(entry.SourceUrl,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&(uri.Host=="pan.quark.cn"||uri.Host=="steamcommunity.com"))Process.Start(uri.AbsoluteUri);else SetStatus("本地文件已删除，暂无可用来源。");}}))favorites.ShowDialog(this);}));
+        buttons.Controls.Add(Button("喜欢列表",delegate {using(var favorites=new FavoritesForm(catalog,appIcon,delegate(WallpaperEntry entry){if(catalog.Cached(entry))Play(catalog.LocalPath(entry));else SetStatus("壁纸已清理，请在喜欢列表中点击重新下载。");}))favorites.ShowDialog(this);}));
         buttons.Controls.Add(Button("删除壁纸",delegate { DeleteSelected(); }));
         layout.Controls.Add(buttons,0,3);
         var options=new Forms.FlowLayoutPanel { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,18,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
