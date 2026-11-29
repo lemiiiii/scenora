@@ -8,7 +8,7 @@ public static class FavoriteShareCode {
   if(item==null||!System.Text.RegularExpressions.Regex.IsMatch(item.Hash??"",@"^[a-fA-F0-9]{64}$")||string.IsNullOrWhiteSpace(item.Title)||item.Title.Length>200||item.Title.Any(char.IsControl)||item.Key==null||item.Key.Length>100||item.Source==null||item.Source.Length>500)throw new IOException("分享码中的壁纸记录无效。");
   if(!new[]{".mp4",".m4v",".wmv",".webm",".mkv",".mpkg",".jpg",".jpeg",".png",".bmp",".webp",".gif",".tif",".tiff"}.Contains(item.Extension))throw new IOException("分享列表仅支持图片、视频和 MPKG 壁纸。");
   string hash=item.Hash.ToLowerInvariant();var entry=new WallpaperEntry{Id=hash,FileName=hash+item.Extension,Title=item.Title,SourceKey=item.Key,SourceUrl=item.Source,Favorite=true,AddedUtc=DateTime.UtcNow.ToString("o")};
-  string steam=FavoriteRestore.SteamId(entry);if(steam!=null){entry.SourceUrl="https://steamcommunity.com/sharedfiles/filedetails/?id="+steam;}else{string folder=FavoriteRestore.QuarkFolder(entry);entry.SourceUrl="https://pan.quark.cn/s/e62f6160815c#/list/share/"+folder;}
+  string steam=FavoriteRestore.SteamId(entry);if(steam!=null){entry.SourceUrl="https://steamcommunity.com/sharedfiles/filedetails/?id="+steam;}else{string folder=FavoriteRestore.QuarkFolder(entry);entry.SourceUrl=QuarkSources.Url(QuarkSources.ShareFromUrl(entry.SourceUrl),folder);}
   return entry;
  }
  public static SharedWallpaper FromEntry(WallpaperEntry entry){var item=new SharedWallpaper{Hash=entry.Id,Title=entry.Title,Extension=Path.GetExtension(entry.FileName).ToLowerInvariant(),Source=entry.SourceUrl,Key=entry.SourceKey};var safe=Validate(item);item.Source=safe.SourceUrl;return item;}
