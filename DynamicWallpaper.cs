@@ -419,7 +419,7 @@ class MainForm : Forms.Form {
         var e=visibleEntries[list.SelectedIndex]; Uri uri;
         if(Uri.TryCreate(e.SourceUrl,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&uri.Host=="pan.quark.cn") {
             string folder=uri.Fragment.Split('/').Last();
-            var browser=new QuarkDirectoryForm(appIcon,folder,"来源："+e.Title,QuarkSources.ShareFromUrl(e.SourceUrl));browser.Show(this);
+            var browser=new QuarkDirectoryForm(appIcon,folder,null,QuarkSources.ShareFromUrl(e.SourceUrl),true);browser.Show(this);
         }
         else if(Uri.TryCreate(e.SourceUrl,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&uri.Host=="steamcommunity.com")Process.Start(uri.AbsoluteUri);
         else SetStatus("此壁纸没有记录来源。");

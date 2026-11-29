@@ -5,21 +5,35 @@ public static class RandomSelection {
  public static bool Eligible(QuarkEntry e){return !e.dir&&!e.IsPackage&&(e.IsImage||e.IsVideo);}
  }
 
+// Balance visits among directory branches without enumerating the whole library.
+public sealed class RandomBranchRotation {
+ readonly object sync=new object();readonly Dictionary<string,long> visits=new Dictionary<string,long>();readonly Random random=new Random(Guid.NewGuid().GetHashCode());
+ public int Choose(string folder,IList<QuarkEntry> branches){lock(sync){long least=long.MaxValue;var options=new List<int>();for(int i=0;i<branches.Count;i++){long count;visits.TryGetValue(folder+"/"+branches[i].fid,out count);if(count<least){least=count;options.Clear();}if(count==least)options.Add(i);}int chosen=options[random.Next(options.Count)];visits[folder+"/"+branches[chosen].fid]=least+1;return chosen;}}
+}
+public sealed class RandomPreviewHistory {
+ readonly string file;readonly object sync=new object();readonly List<string> keys;
+ public RandomPreviewHistory(string path){file=path;try{keys=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<List<string>>(File.ReadAllText(file))??new List<string>();}catch{keys=new List<string>();}}
+ public string[] Read(){lock(sync)return keys.ToArray();}
+ public void Clear(){lock(sync){keys.Clear();Directory.CreateDirectory(Path.GetDirectoryName(file));new CatalogStore().WriteJson(file,keys);}}
+ public bool Remember(string key){lock(sync){if(keys.Contains(key))return false;keys.Add(key);if(keys.Count>1000)keys.RemoveRange(0,keys.Count-1000);Directory.CreateDirectory(Path.GetDirectoryName(file));new CatalogStore().WriteJson(file,keys);return true;}}
+}
+
 // Each draw starts at the root and randomly follows directory/file branches.
 // Only directories encountered on these paths are read; there is no pre-scanned candidate pool.
 public sealed class RandomPathSampler : IDisposable {
  readonly string share;readonly Random random;readonly QuarkDirectoryClient client;
  readonly Func<string,CancellationToken,Task<List<QuarkEntry>>> read;
+ readonly RandomBranchRotation rotation;
  readonly Dictionary<string,List<QuarkEntry>> directories=new Dictionary<string,List<QuarkEntry>>();
- public RandomPathSampler(string source,Random rng=null,Func<string,CancellationToken,Task<List<QuarkEntry>>> reader=null){share=source;QuarkSources.ValidateShare(source);random=rng??new Random(Guid.NewGuid().GetHashCode());if(reader==null){client=new QuarkDirectoryClient(source);read=client.ListAsync;}else read=reader;}
+ public RandomPathSampler(string source,Random rng=null,Func<string,CancellationToken,Task<List<QuarkEntry>>> reader=null,RandomBranchRotation balance=null){share=source;rotation=balance;QuarkSources.ValidateShare(source);random=rng??new Random(Guid.NewGuid().GetHashCode());if(reader==null){client=new QuarkDirectoryClient(source);read=client.ListAsync;}else read=reader;}
  public async Task<RandomCandidate> DrawAsync(IEnumerable<string> excluded,CancellationToken token,Action<string> report){
-  using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(token)){timeout.CancelAfter(120000);var result=await Walk(share==QuarkSources.NewShare?QuarkSources.NewRoot:QuarkDirectoryClient.LibraryId,0,new HashSet<string>(),new HashSet<string>(excluded),timeout.Token,report);if(result==null)throw new IOException("该库中没有其他可选图片或视频，请换一个库或重试。");return result;}
+  using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(token)){timeout.CancelAfter(120000);var result=await Walk(share==QuarkSources.NewShare?QuarkSources.NewRoot:QuarkDirectoryClient.LibraryId,0,new HashSet<string>(),new HashSet<string>(excluded),timeout.Token,report);if(result==null)throw new IOException("没有找到未抽过的图片或视频，可换库或清空近期抽选记录。");return result;}
  }
  async Task<RandomCandidate> Walk(string folder,int depth,HashSet<string> visited,HashSet<string> excluded,CancellationToken token,Action<string> report){
   token.ThrowIfCancellationRequested();if(depth>64||!visited.Add(folder))return null;
   List<QuarkEntry> rows;if(!directories.TryGetValue(folder,out rows)){report("沿随机路径读取第 "+(depth+1)+" 层目录……");rows=QuarkSources.Visible(share,folder,await read(folder,token));directories[folder]=rows;}
   var branches=rows.Where(e=>e.dir||RandomSelection.Eligible(e)&&!excluded.Contains(QuarkSources.SourceKey(share,e.fid))).ToList();
-  while(branches.Count>0){token.ThrowIfCancellationRequested();int i=random.Next(branches.Count);var entry=branches[i];branches.RemoveAt(i);
+  while(branches.Count>0){token.ThrowIfCancellationRequested();int i=rotation==null?random.Next(branches.Count):rotation.Choose(folder,branches);var entry=branches[i];branches.RemoveAt(i);
    if(!entry.dir)return new RandomCandidate{Entry=entry,Share=share,Folder=folder};
    var found=await Walk(entry.fid,depth+1,visited,excluded,token,report);if(found!=null)return found;
   }return null;
@@ -29,15 +43,19 @@ public sealed class RandomPathSampler : IDisposable {
 
 public sealed class ParallelRandomPaths : IDisposable {
  readonly RandomPathSampler[] samplers;readonly string[] reserved;readonly SemaphoreSlim[] gates;readonly object sync=new object();
- public ParallelRandomPaths(string share):this(Enumerable.Range(0,5).Select(i=>new RandomPathSampler(share)).ToArray()){}
+ static readonly Dictionary<string,RandomBranchRotation> rotations=new Dictionary<string,RandomBranchRotation>();static readonly Dictionary<string,RandomPreviewHistory> histories=new Dictionary<string,RandomPreviewHistory>();static readonly object sharedSync=new object();
+ readonly RandomPreviewHistory history;
+ static RandomPathSampler[] Workers(string share){lock(sharedSync){if(!rotations.ContainsKey(share))rotations[share]=new RandomBranchRotation();return Enumerable.Range(0,5).Select(i=>new RandomPathSampler(share,balance:rotations[share])).ToArray();}}
+ public ParallelRandomPaths(string share):this(Workers(share)){lock(sharedSync){if(!histories.ContainsKey(share))histories[share]=new RandomPreviewHistory(Path.Combine(CatalogStore.DefaultRoot,"random-history",share+".json"));history=histories[share];}}
  public ParallelRandomPaths(RandomPathSampler[] workers){samplers=workers;reserved=new string[workers.Length];gates=workers.Select(w=>new SemaphoreSlim(1,1)).ToArray();}
+ public void ClearHistory(){if(history!=null)history.Clear();}
  public void Reset(){lock(sync)Array.Clear(reserved,0,reserved.Length);}
  public async Task<RandomCandidate> DrawAsync(int slot,IEnumerable<string> excluded,CancellationToken token,Action<string> report){
   await gates[slot].WaitAsync(token);
-  try{var avoid=new HashSet<string>(excluded);while(true){token.ThrowIfCancellationRequested();lock(sync){foreach(string key in reserved)if(key!=null)avoid.Add(key);}
+  try{var avoid=new HashSet<string>(excluded);while(true){token.ThrowIfCancellationRequested();if(history!=null)avoid.UnionWith(history.Read());lock(sync){foreach(string key in reserved)if(key!=null)avoid.Add(key);}
     var candidate=await samplers[slot].DrawAsync(avoid,token,report);
     // Reserve after the asynchronous read. Only this short in-memory operation is serialized.
-    lock(sync){token.ThrowIfCancellationRequested();if(reserved.Contains(candidate.Key)){avoid.Add(candidate.Key);continue;}reserved[slot]=candidate.Key;return candidate;}
+    lock(sync){token.ThrowIfCancellationRequested();if(reserved.Contains(candidate.Key)||(history!=null&&!history.Remember(candidate.Key))){avoid.Add(candidate.Key);continue;}reserved[slot]=candidate.Key;return candidate;}
    }
   }finally{gates[slot].Release();}
  }
@@ -90,7 +108,7 @@ sealed class RandomWallpapersForm : Forms.Form {
   layout.Controls.Add(new Forms.Label{Text="随机五张 · 图片与视频原文件，不含 MPKG",Dock=Forms.DockStyle.Fill,Font=new Font(Font.FontFamily,16,FontStyle.Bold)},0,0);
   var cards=new Forms.TableLayoutPanel{Dock=Forms.DockStyle.Fill,ColumnCount=5,RowCount=1};layout.Controls.Add(cards,0,1);
   for(int i=0;i<5;i++){int slot=i;cards.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,20));var card=new Forms.TableLayoutPanel{Dock=Forms.DockStyle.Fill,RowCount=3,ColumnCount=1,Padding=new Forms.Padding(8),BackColor=Theme.Surface,Margin=new Forms.Padding(5)};card.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));card.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,48));card.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,40));pictures[i]=new Forms.PictureBox{Dock=Forms.DockStyle.Fill,SizeMode=Forms.PictureBoxSizeMode.Zoom,BackColor=Theme.Raised};names[i]=new Forms.Label{Dock=Forms.DockStyle.Fill,AutoEllipsis=true,Text="等待抽选"};rerolls[i]=new SoftButton{Text="换一张",Dock=Forms.DockStyle.Fill,Enabled=false};rerolls[i].Click+=async delegate{await Reroll(slot);};card.Controls.Add(pictures[i],0,0);card.Controls.Add(names[i],0,1);card.Controls.Add(rerolls[i],0,2);cards.Controls.Add(card,i,0);}
-  layout.Controls.Add(status,0,2);var actions=new Forms.FlowLayoutPanel{Dock=Forms.DockStyle.Fill};actions.Controls.Add(confirm);actions.Controls.Add(rescan);layout.Controls.Add(actions,0,3);
+  layout.Controls.Add(status,0,2);var actions=new Forms.FlowLayoutPanel{Dock=Forms.DockStyle.Fill};actions.Controls.Add(confirm);actions.Controls.Add(rescan);var clearHistory=new SoftButton{Text="清空近期抽选记录",Width=170,Height=40};clearHistory.Click+=async delegate{if(previews>0||scanning)return;sampler.ClearHistory();await Scan();};actions.Controls.Add(clearHistory);layout.Controls.Add(actions,0,3);
   confirm.Click+=delegate{if(RandomWallpaperDownloads.Busy){status.Text="已有随机下载正在进行，请等待完成。";return;}RandomWallpaperDownloads.Start(choices.ToArray());Close();};rescan.Click+=async delegate{await Scan();};Shown+=async delegate{await Scan();};FormClosed+=delegate{cancel.Cancel();sampler.Dispose();foreach(var p in pictures)if(p.Image!=null)p.Image.Dispose();};
  }
  async Task Scan(){if(scanning||previews>0)return;scanning=true;confirm.Enabled=false;rescan.Enabled=false;foreach(var button in rerolls)button.Enabled=false;Array.Clear(ready,0,5);Array.Clear(choices,0,5);sampler.Reset();
@@ -101,7 +119,7 @@ sealed class RandomWallpapersForm : Forms.Form {
  async Task Reroll(int slot){previews++;rescan.Enabled=false;ready[slot]=false;confirm.Enabled=false;rerolls[slot].Enabled=false;
   try{
     names[slot].Text="正在随机抽取……";
-    var excluded=store.Read().Entries.Where(store.Cached).Select(e=>e.SourceKey).ToArray();
+    var catalog=store.Read();var excluded=catalog.SeenKeys.Concat(catalog.Entries.Select(e=>e.SourceKey)).ToArray();
     var selected=await sampler.DrawAsync(slot,excluded,cancel.Token,s=>{if(!IsDisposed)names[slot].Text=s;});if(IsDisposed)return;choices[slot]=selected;
    names[slot].Text=choices[slot].Entry.file_name;var old=pictures[slot].Image;pictures[slot].Image=null;if(old!=null)old.Dispose();
    using(var client=new QuarkDirectoryClient(share)){var art=await client.LoadArtworkAsync(choices[slot].Entry,cancel.Token);if(IsDisposed){if(art!=null)art.Dispose();return;}pictures[slot].Image=art;ready[slot]=art!=null;if(art==null)names[slot].Text+="\n封面不可用，请换一张";}

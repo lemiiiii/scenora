@@ -65,6 +65,7 @@ public sealed class QuarkDirectoryClient : IDisposable {
                 if(page==100)throw new IOException("目录过大，请选择更具体的子目录。");
             }
         }
+        await Task.Run(()=>QuarkPathIndex.Record(ShareId,folder,files),cancel);
         return files.OrderByDescending(f=>f.dir).ThenByDescending(f=>f.updated_at).ThenBy(f=>f.file_name,StringComparer.CurrentCulture).ToList();
     }
     public async Task<string> OriginalUrlAsync(QuarkEntry entry,CancellationToken cancel) {
@@ -142,6 +143,29 @@ public sealed class QuarkDirectoryClient : IDisposable {
     }
 }
 
+public sealed class QuarkPathNode {public string Id,Parent,Name;}
+public static class QuarkPathIndex {
+ static readonly object sync=new object();
+ static string Folder(string share){QuarkSources.ValidateShare(share);return Path.Combine(CatalogStore.DefaultRoot,"source-paths",share);}
+ static string NodeFile(string share,string fid){if(string.IsNullOrEmpty(fid)||fid.Any(c=>!Uri.IsHexDigit(c)))throw new IOException("无效来源目录编号");return Path.Combine(Folder(share),fid+".json");}
+ public static string Root(string share){return share==QuarkSources.NewShare?QuarkSources.NewRoot:QuarkDirectoryClient.LibraryId;}
+ public static string RootName(string share){return share==QuarkSources.NewShare?"壁纸【每日不停更新中🔥】":"动态壁纸库";}
+ public static void Record(string share,string parent,IEnumerable<QuarkEntry> rows){
+  var nodes=QuarkSources.Visible(share,parent,rows).Where(e=>e.dir).Select(e=>new QuarkPathNode{Id=e.fid,Parent=parent,Name=e.file_name}).ToArray();
+  lock(sync){Directory.CreateDirectory(Folder(share));var store=new CatalogStore();foreach(var node in nodes)store.WriteJson(NodeFile(share,node.Id),node);store.WriteJson(NodeFile(share,parent)+".children",nodes);}
+ }
+ public static List<KeyValuePair<string,string>> CachedRoute(string share,string target){lock(sync){var result=new List<KeyValuePair<string,string>>();var visited=new HashSet<string>();string fid=target;while(fid!=Root(share)){if(!visited.Add(fid))return null;string file=NodeFile(share,fid);if(!File.Exists(file))return null;var node=new JavaScriptSerializer().Deserialize<QuarkPathNode>(File.ReadAllText(file));if(node==null||node.Id!=fid||string.IsNullOrEmpty(node.Name))return null;result.Add(new KeyValuePair<string,string>(node.Id,node.Name));fid=node.Parent;}result.Add(new KeyValuePair<string,string>(Root(share),RootName(share)));result.Reverse();return result;}}
+ public static async Task<List<KeyValuePair<string,string>>> ResolveAsync(QuarkDirectoryClient client,string target,CancellationToken token,Action<string> report){
+  string share=client.ShareId;var cached=await Task.Run(()=>CachedRoute(share,target),token);if(cached!=null)return cached;
+  // Older catalog records contain only a folder ID. Resolve it once and retain names/parents locally.
+  using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(token)){timeout.CancelAfter(120000);var queue=new Queue<string>();queue.Enqueue(Root(share));var visited=new HashSet<string>();int count=0;bool fresh=false;
+   while(queue.Count>0){timeout.Token.ThrowIfCancellationRequested();var batch=new List<string>();while(queue.Count>0&&batch.Count<6){string folder=queue.Dequeue();if(visited.Add(folder))batch.Add(folder);}report("正在补查网盘路径 · 已查 "+count+" 个目录");
+    var children=await Task.WhenAll(batch.Select(async folder=>{string path=NodeFile(share,folder)+".children";if(!fresh&&File.Exists(path))return new JavaScriptSerializer().Deserialize<QuarkPathNode[]>(await Task.Run(()=>File.ReadAllText(path),timeout.Token));var rows=await client.ListAsync(folder,timeout.Token);return QuarkSources.Visible(share,folder,rows).Where(e=>e.dir).Select(e=>new QuarkPathNode{Id=e.fid,Parent=folder,Name=e.file_name}).ToArray();}));count+=batch.Count;
+    cached=await Task.Run(()=>CachedRoute(share,target),timeout.Token);if(cached!=null)return cached;foreach(var nodes in children)foreach(var child in nodes)if(!visited.Contains(child.Id))queue.Enqueue(child.Id);if(queue.Count==0&&!fresh){fresh=true;visited.Clear();queue.Enqueue(Root(share));}
+   }
+  }throw new IOException("来源目录已移动、失效或不在当前库范围内。");
+ }
+}
 class QuarkDirectoryForm : Forms.Form {
     readonly QuarkDirectoryClient client;readonly string shareId;
     readonly Forms.ListView list=new BufferedDirectoryList();
@@ -151,12 +175,13 @@ class QuarkDirectoryForm : Forms.Form {
     readonly List<KeyValuePair<string,string>> route=new List<KeyValuePair<string,string>>();
     List<QuarkEntry> entries=new List<QuarkEntry>();
     readonly CancellationTokenSource lifetime=new CancellationTokenSource();
-    readonly string initialFolder,initialName;
+    readonly string initialFolder,initialName;readonly bool resolveSourcePath;
     readonly Forms.Timer downloadMonitor=new Forms.Timer {Interval=400};
     readonly SelectableText downloadStatus=new SelectableText();
     bool busy;
     readonly Dictionary<string,ArtworkPreview> previews=new Dictionary<string,ArtworkPreview>();
-    public QuarkDirectoryForm(Icon icon,string folder=null,string name=null,string share=QuarkSources.DefaultShare) {
+    public QuarkDirectoryForm(Icon icon,string folder=null,string name=null,string share=QuarkSources.DefaultShare,bool sourcePath=false) {
+        resolveSourcePath=sourcePath;
         shareId=share;client=new QuarkDirectoryClient(share);
         initialFolder=folder??(shareId==QuarkSources.NewShare?QuarkSources.NewRoot:QuarkDirectoryClient.DailyId);initialName=name??(shareId==QuarkSources.NewShare?"精选与私藏壁纸":"每日更新");
         Text=shareId==QuarkSources.NewShare?"拾景 · 精选与私藏壁纸":"拾景 · 夸克目录";Icon=icon;Size=new Size(1000,650);MinimumSize=new Size(820,520);StartPosition=Forms.FormStartPosition.CenterParent;
@@ -181,11 +206,12 @@ class QuarkDirectoryForm : Forms.Form {
         list.SelectedIndexChanged+=delegate {download.Enabled=!busy&&list.SelectedItems.Count>0&&(((QuarkEntry)list.SelectedItems[0].Tag).IsVideo||((QuarkEntry)list.SelectedItems[0].Tag).IsImage||((QuarkEntry)list.SelectedItems[0].Tag).IsPackage);preview.Enabled=!busy&&list.SelectedItems.Count>0&&(((QuarkEntry)list.SelectedItems[0].Tag).IsImage||((QuarkEntry)list.SelectedItems[0].Tag).IsVideo||((QuarkEntry)list.SelectedItems[0].Tag).IsPackage); if(!busy&&list.SelectedItems.Count>0) {var e=(QuarkEntry)list.SelectedItems[0].Tag;status.Text=e.dir?"双击进入文件夹":(e.IsVideo||e.IsPackage)?"双击查看视频封面 · 不播放视频":e.IsImage?"双击放大图片":"此文件不支持图片预览。";} };
         up.Click+=async delegate {if(route.Count>1)await Navigate(route.Take(route.Count-1).ToList());};
         home.Click+=async delegate {await Navigate(HomeRoute());};
-        refresh.Click+=async delegate {await Navigate(new List<KeyValuePair<string,string>>(route));};
-        Shown+=async delegate {await Navigate(initialFolder==QuarkDirectoryClient.DailyId&&shareId==QuarkSources.DefaultShare?HomeRoute():new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(initialFolder,initialName)});if(!IsDisposed)list.Focus();};
+        refresh.Click+=async delegate {if(resolveSourcePath&&route.Count==0)await OpenSourcePath();else await Navigate(new List<KeyValuePair<string,string>>(route));};
+        Shown+=async delegate {if(resolveSourcePath)await OpenSourcePath();else await Navigate(initialFolder==QuarkDirectoryClient.DailyId&&shareId==QuarkSources.DefaultShare?HomeRoute():new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(initialFolder,initialName)});if(!IsDisposed)list.Focus();};
         Disposed+=delegate {downloadMonitor.Dispose();lifetime.Cancel();client.Dispose();lifetime.Dispose();};
     }
-    List<KeyValuePair<string,string>> HomeRoute(){return shareId==QuarkSources.NewShare?new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(QuarkSources.NewRoot,"精选与私藏壁纸")}:initialFolder==QuarkDirectoryClient.LibraryId?new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(QuarkDirectoryClient.LibraryId,"动态壁纸库")}:QuarkDirectoryClient.DailyRoute();}
+    async Task OpenSourcePath(){busy=true;up.Enabled=refresh.Enabled=home.Enabled=false;breadcrumb.Text="正在解析真实网盘路径……";try{var path=await QuarkPathIndex.ResolveAsync(client,initialFolder,lifetime.Token,s=>{if(!IsDisposed)status.Text=s;});if(IsDisposed)return;busy=false;await Navigate(path);}catch(Exception e){if(!IsDisposed){breadcrumb.Text=QuarkSources.Url(shareId,initialFolder);status.Text="路径补查未完成："+e.Message+"，点击刷新重试。";}}finally{if(!IsDisposed){busy=false;home.Enabled=true;refresh.Enabled=true;}}}
+    List<KeyValuePair<string,string>> HomeRoute(){if(resolveSourcePath)return new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(QuarkPathIndex.Root(shareId),QuarkPathIndex.RootName(shareId))};return shareId==QuarkSources.NewShare?new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(QuarkSources.NewRoot,"精选与私藏壁纸")}:initialFolder==QuarkDirectoryClient.LibraryId?new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(QuarkDirectoryClient.LibraryId,"动态壁纸库")}:QuarkDirectoryClient.DailyRoute();}
     void DownloadSelected() {
         if(busy||list.SelectedItems.Count==0)return;var entry=(QuarkEntry)list.SelectedItems[0].Tag;
         status.Text=WallpaperDownloads.Shared.Enqueue(entry,route.Last().Key,shareId)?"已加入下载队列，可继续浏览、预览或关闭本窗口。":"该文件已在下载队列中，或不支持作为壁纸。";
