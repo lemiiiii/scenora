@@ -38,14 +38,18 @@ public sealed class WorkshopClient : IDisposable {
  public void Dispose(){http.Dispose();}
 }
 class ExplorerForm : Form {
- readonly TabControl tabs=new TabControl{Dock=DockStyle.Fill,DrawMode=TabDrawMode.OwnerDrawFixed,SizeMode=TabSizeMode.Fixed,ItemSize=new Size(190,46)};
- readonly Dictionary<TabPage,Form> pages=new Dictionary<TabPage,Form>();
- public ExplorerForm(Icon icon){Text="拾景 · 探索";Icon=icon;Size=new Size(1180,800);MinimumSize=new Size(1110,700);StartPosition=FormStartPosition.CenterParent;BackColor=Theme.Background;Font=new Font("Microsoft YaHei UI",10);Padding=new Padding(16);Controls.Add(tabs);
-  tabs.TabPages.Add(new TabPage("创意工坊"){Tag="steam",BackColor=Theme.Background});tabs.TabPages.Add(new TabPage("精选与私藏壁纸"){Tag=QuarkSources.NewShare,BackColor=Theme.Background});tabs.TabPages.Add(new TabPage("原动态壁纸库"){Tag=QuarkSources.DefaultShare,BackColor=Theme.Background});
-  tabs.DrawItem+=delegate(object sender,DrawItemEventArgs e){bool selected=e.Index==tabs.SelectedIndex;using(var fill=new SolidBrush(selected?Theme.Surface:Theme.Background))e.Graphics.FillRectangle(fill,e.Bounds);TextRenderer.DrawText(e.Graphics,tabs.TabPages[e.Index].Text,Font,e.Bounds,selected?Theme.Text:Theme.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);if(selected)using(var pen=new Pen(Theme.Accent,3))e.Graphics.DrawLine(pen,e.Bounds.Left+22,e.Bounds.Bottom-3,e.Bounds.Right-22,e.Bounds.Bottom-3);};
-  tabs.SelectedIndexChanged+=delegate{ShowLibrary();tabs.Invalidate();};Shown+=delegate{ShowLibrary();};
+ readonly Panel contentHost=new Panel{Dock=DockStyle.Fill};
+ readonly List<Panel> libraryPages=new List<Panel>();readonly List<LibraryTabButton> selectors=new List<LibraryTabButton>();int selectedLibrary;
+ readonly Dictionary<Panel,Form> pages=new Dictionary<Panel,Form>();
+ public ExplorerForm(Icon icon){Text="拾景 · 探索";Icon=icon;Size=new Size(1180,800);MinimumSize=new Size(1110,700);StartPosition=FormStartPosition.CenterParent;BackColor=Theme.Background;Font=new Font("Microsoft YaHei UI",10);Padding=new Padding(16);
+  var header=new Panel{Dock=DockStyle.Top,Height=72,Padding=new Padding(20,10,20,12)};var track=new LibraryTabTrack{Location=new Point(20,10),Size=new Size(620,48)};header.Controls.Add(track);Controls.Add(contentHost);Controls.Add(header);
+  string[] titles={"创意工坊","精选与私藏壁纸","原动态壁纸库"};string[] sources={"steam",QuarkSources.NewShare,QuarkSources.DefaultShare};
+  for(int i=0;i<titles.Length;i++){int index=i;var page=new Panel{Dock=DockStyle.Fill,Tag=sources[i],Text=titles[i],BackColor=Theme.Background,Visible=i==0};libraryPages.Add(page);contentHost.Controls.Add(page);
+   var button=new LibraryTabButton{Text=titles[i],Glyph=i,Selected=i==0,Location=new Point(4+i*204,4),Size=new Size(204,40),TabIndex=i,AccessibleName=titles[i]};button.Click+=delegate{SelectLibrary(index);};button.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.KeyCode==Keys.Left||e.KeyCode==Keys.Right){int next=(index+(e.KeyCode==Keys.Left?2:1))%3;SelectLibrary(next);selectors[next].Focus();e.Handled=true;e.SuppressKeyPress=true;}};selectors.Add(button);track.Controls.Add(button);
+  }Shown+=delegate{SelectLibrary(0);};
  }
- void ShowLibrary(){var tab=tabs.SelectedTab;if(tab==null||pages.ContainsKey(tab))return;string share=(string)tab.Tag;Form content;
+ void SelectLibrary(int index){selectedLibrary=index;for(int i=0;i<libraryPages.Count;i++){libraryPages[i].Visible=i==index;selectors[i].Selected=i==index;selectors[i].AccessibleDescription=i==index?"当前壁纸库":"切换到此壁纸库";selectors[i].Invalidate();}libraryPages[index].BringToFront();ShowLibrary();}
+ void ShowLibrary(){var tab=libraryPages[selectedLibrary];if(pages.ContainsKey(tab))return;string share=(string)tab.Tag;Form content;
   if(share=="steam")content=new WorkshopForm(Icon);
   else{
    content=new QuarkDirectoryForm(Icon,share==QuarkSources.NewShare?QuarkSources.NewRoot:QuarkDirectoryClient.LibraryId,tab.Text,share);
