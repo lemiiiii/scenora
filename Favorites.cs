@@ -14,6 +14,23 @@ public static class ThumbnailStore {
   }catch(OperationCanceledException){return null;}catch(Exception){return null;}finally{if(acquired)gate.Release();}
  }
 }
+// UI-thread-owned, bounded cache. Painting never reads files or decodes images.
+sealed class RowThumbnailCache : IDisposable {
+ readonly CatalogStore store;readonly Action changed;readonly CancellationTokenSource stop=new CancellationTokenSource();
+ readonly Dictionary<string,Bitmap> images=new Dictionary<string,Bitmap>();readonly Queue<string> order=new Queue<string>();readonly HashSet<string> pending=new HashSet<string>();readonly Dictionary<string,DateTime> retry=new Dictionary<string,DateTime>();int active;
+ public RowThumbnailCache(CatalogStore catalog,Action invalidate){store=catalog;changed=invalidate;}
+ public Bitmap Get(WallpaperEntry entry){Bitmap image;if(images.TryGetValue(entry.Id,out image))return image;DateTime next;if(active<2&&!pending.Contains(entry.Id)&&(!retry.TryGetValue(entry.Id,out next)||DateTime.UtcNow>=next))Load(entry);return null;}
+ async void Load(WallpaperEntry entry){active++;pending.Add(entry.Id);Bitmap image=null;
+  try{await Task.Yield();var token=stop.Token;string file=await ThumbnailStore.EnsureAsync(store,entry,token);if(file==null)return;
+   image=await Task.Run(delegate{token.ThrowIfCancellationRequested();using(var source=Image.FromFile(file)){var result=new Bitmap(160,90);using(var g=Graphics.FromImage(result)){g.Clear(Theme.Raised);g.InterpolationMode=InterpolationMode.HighQualityBicubic;float scale=Math.Min(160f/source.Width,90f/source.Height);float width=source.Width*scale,height=source.Height*scale;g.DrawImage(source,(160-width)/2,(90-height)/2,width,height);}return result;}},token);
+   if(stop.IsCancellationRequested)return;
+   while(images.Count>=96){string oldest=order.Dequeue();Bitmap old;if(images.TryGetValue(oldest,out old)){images.Remove(oldest);old.Dispose();}}
+   images[entry.Id]=image;image=null;order.Enqueue(entry.Id);
+  }catch(OperationCanceledException){}catch(Exception){}
+  finally{if(image!=null)image.Dispose();pending.Remove(entry.Id);active--;if(!stop.IsCancellationRequested){if(retry.Count>192)retry.Clear();retry[entry.Id]=DateTime.UtcNow.AddSeconds(30);changed();}}
+ }
+ public void Dispose(){stop.Cancel();foreach(var image in images.Values)image.Dispose();images.Clear();order.Clear();}
+}
 class FavoritesForm : Form {
  readonly CatalogStore store;readonly Action<WallpaperEntry> use;readonly FlowLayoutPanel cards=new FlowLayoutPanel {Dock=DockStyle.Fill,AutoScroll=true};readonly Label status=new Label();readonly CancellationTokenSource lifetime=new CancellationTokenSource();CancellationTokenSource pageCancel;
  readonly SoftButton previous=new SoftButton {Text="上一页",Width=90},next=new SoftButton {Text="下一页",Width=90};readonly List<Image> images=new List<Image>();int page;WallpaperEntry[] entries; readonly System.Windows.Forms.Timer restoreTimer=new System.Windows.Forms.Timer {Interval=1500}; bool refreshing,watchRestore;

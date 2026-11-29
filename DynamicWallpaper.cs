@@ -237,6 +237,7 @@ class MainForm : Forms.Form {
     Player player;
     WallpaperScreenSaver saver;
     LockScreenWallpaper lockScreen;
+    RowThumbnailCache rowThumbnails;
     uint saverAttempt;
     bool replacingRandom;
     readonly HashSet<string> randomDeleting=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -265,6 +266,7 @@ class MainForm : Forms.Form {
         header.Controls.Add(new Forms.Label {Text="拾景",Font=new Font(Font.FontFamily,24,FontStyle.Bold),AutoSize=true},0,0);layout.Controls.Add(header,0,0);
         info.Text="本地视频 · 静音循环 · 无需 Steam"; info.AutoSize=true; info.ForeColor=Theme.Muted; var details=new Forms.Panel {Dock=Forms.DockStyle.Fill};info.Dock=Forms.DockStyle.Top;selectedPath.Dock=Forms.DockStyle.Bottom;selectedPath.Height=22;selectedPath.Text=catalog.Videos;details.Controls.Add(selectedPath);details.Controls.Add(info);layout.Controls.Add(details,0,1);
         list.Dock=Forms.DockStyle.Fill; list.BackColor=Theme.Surface; list.ForeColor=ForeColor; list.ItemHeight=52;
+        rowThumbnails=new RowThumbnailCache(catalog,delegate{if(!IsDisposed&&!list.IsDisposed)list.Invalidate();});
         list.DrawItem+=DrawWallpaperRow;
         list.DoubleClick+=delegate { Safe(PlaySelected); }; layout.Controls.Add(list,0,2);
         list.SelectedIndexChanged+=delegate { UpdateHeart();selectedPath.Text=list.SelectedIndex>=0&&list.SelectedIndex<visibleEntries.Length?catalog.LocalPath(visibleEntries[list.SelectedIndex]):catalog.Videos; };
@@ -322,7 +324,7 @@ class MainForm : Forms.Form {
         tray.ContextMenuStrip=menu; tray.DoubleClick+=delegate { RestoreFromTray(); };
         // Use the standard Windows taskbar behavior when minimized.
         FormClosing+=delegate(object s, Forms.FormClosingEventArgs e) { if(!exiting && e.CloseReason==Forms.CloseReason.UserClosing) { e.Cancel=true; HideToTray(); tray.ShowBalloonTip(1500,"拾景仍在播放","右键托盘图标选择“关闭软件”即可退出并恢复原桌面。",Forms.ToolTipIcon.Info); } };
-        FormClosed+=delegate {lockScreen.Dispose();RandomWallpaperDownloads.Stop();if(saver!=null)saver.Close();QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
+        FormClosed+=delegate {rowThumbnails.Dispose();lockScreen.Dispose();RandomWallpaperDownloads.Stop();if(saver!=null)saver.Close();QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
         LoadFiles(); Configure();
         Shown+=delegate { if(files.Length>0) Safe(PlaySelected); Activate();list.Focus(); if(testing) { testTimer.Interval=8000; testTimer.Tick+=TestTick; testTimer.Start(); } };
     }
@@ -337,9 +339,11 @@ class MainForm : Forms.Form {
         var card=new RectangleF(e.Bounds.X+8,e.Bounds.Y+5,e.Bounds.Width-16,e.Bounds.Height-10);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
         using(var path=Theme.Round(card,9))using(var fill=new SolidBrush(selected?Theme.Selection:Theme.Surface))e.Graphics.FillPath(fill,path);
         if(selected)using(var pen=new Pen(Theme.Border))using(var path=Theme.Round(card,9))e.Graphics.DrawPath(pen,path);
-        using(var titleFont=new Font(Font.FontFamily,11,FontStyle.Bold))Forms.TextRenderer.DrawText(e.Graphics,item.Title,titleFont,new Rectangle(e.Bounds.X+22,e.Bounds.Y+5,e.Bounds.Width-80,22),Theme.Text,Forms.TextFormatFlags.EndEllipsis|Forms.TextFormatFlags.VerticalCenter);
+        var thumb=new Rectangle(e.Bounds.X+18,e.Bounds.Y+8,64,36);var thumbnail=rowThumbnails.Get(item);var saved=e.Graphics.Save();
+        using(var clip=Theme.Round(thumb,5)){e.Graphics.SetClip(clip,CombineMode.Intersect);using(var fill=new SolidBrush(Theme.Raised))e.Graphics.FillRectangle(fill,thumb);if(thumbnail!=null)e.Graphics.DrawImage(thumbnail,thumb);else Theme.DrawFileIcon(e.Graphics,thumb.X+21,thumb.Y+7,CatalogStore.IsImagePath(item.FileName)?"image":CatalogStore.IsScenePath(item.FileName)?"archive":"video");}e.Graphics.Restore(saved);
+        using(var titleFont=new Font(Font.FontFamily,11,FontStyle.Bold))Forms.TextRenderer.DrawText(e.Graphics,item.Title,titleFont,new Rectangle(e.Bounds.X+96,e.Bounds.Y+5,e.Bounds.Width-154,22),Theme.Text,Forms.TextFormatFlags.EndEllipsis|Forms.TextFormatFlags.VerticalCenter);
         string detail=catalog.Cached(item)?(CatalogStore.IsImagePath(item.FileName)?"静态图片  ·  ":"动态视频  ·  ")+(item.Bytes/1048576.0).ToString("F1")+" MB":"已收藏  ·  缓存已清理，可从来源找回";
-        Forms.TextRenderer.DrawText(e.Graphics,detail,Font,new Rectangle(e.Bounds.X+22,e.Bounds.Y+28,e.Bounds.Width-80,20),Theme.Muted,Forms.TextFormatFlags.EndEllipsis);
+        Forms.TextRenderer.DrawText(e.Graphics,detail,Font,new Rectangle(e.Bounds.X+96,e.Bounds.Y+28,e.Bounds.Width-154,20),Theme.Muted,Forms.TextFormatFlags.EndEllipsis);
         if(item.Favorite)Forms.TextRenderer.DrawText(e.Graphics,"♥",Font,new Rectangle(e.Bounds.Right-46,e.Bounds.Y+14,24,24),Theme.Text);
     }
     void CheckScreenSaver(){if(!prefs.ScreenSaver||saver!=null||replacingRandom)return;uint stamp=WallpaperScreenSaver.InputStamp();if(WallpaperScreenSaver.IdleMilliseconds>=(uint)prefs.ScreenSaverMinutes*60000&&stamp!=saverAttempt){saverAttempt=stamp;Safe(StartScreenSaver);}}

@@ -11,7 +11,7 @@ public sealed class RandomPathSampler : IDisposable {
  readonly string share;readonly Random random;readonly QuarkDirectoryClient client;
  readonly Func<string,CancellationToken,Task<List<QuarkEntry>>> read;
  readonly Dictionary<string,List<QuarkEntry>> directories=new Dictionary<string,List<QuarkEntry>>();
- public RandomPathSampler(string source,Random rng=null,Func<string,CancellationToken,Task<List<QuarkEntry>>> reader=null){share=source;QuarkSources.ValidateShare(source);random=rng??new Random();if(reader==null){client=new QuarkDirectoryClient(source);read=client.ListAsync;}else read=reader;}
+ public RandomPathSampler(string source,Random rng=null,Func<string,CancellationToken,Task<List<QuarkEntry>>> reader=null){share=source;QuarkSources.ValidateShare(source);random=rng??new Random(Guid.NewGuid().GetHashCode());if(reader==null){client=new QuarkDirectoryClient(source);read=client.ListAsync;}else read=reader;}
  public async Task<RandomCandidate> DrawAsync(IEnumerable<string> excluded,CancellationToken token,Action<string> report){
   using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(token)){timeout.CancelAfter(120000);var result=await Walk(share==QuarkSources.NewShare?QuarkSources.NewRoot:QuarkDirectoryClient.LibraryId,0,new HashSet<string>(),new HashSet<string>(excluded),timeout.Token,report);if(result==null)throw new IOException("该库中没有其他可选图片或视频，请换一个库或重试。");return result;}
  }
@@ -25,6 +25,23 @@ public sealed class RandomPathSampler : IDisposable {
   }return null;
  }
  public void Dispose(){if(client!=null)client.Dispose();}
+}
+
+public sealed class ParallelRandomPaths : IDisposable {
+ readonly RandomPathSampler[] samplers;readonly string[] reserved;readonly SemaphoreSlim[] gates;readonly object sync=new object();
+ public ParallelRandomPaths(string share):this(Enumerable.Range(0,5).Select(i=>new RandomPathSampler(share)).ToArray()){}
+ public ParallelRandomPaths(RandomPathSampler[] workers){samplers=workers;reserved=new string[workers.Length];gates=workers.Select(w=>new SemaphoreSlim(1,1)).ToArray();}
+ public void Reset(){lock(sync)Array.Clear(reserved,0,reserved.Length);}
+ public async Task<RandomCandidate> DrawAsync(int slot,IEnumerable<string> excluded,CancellationToken token,Action<string> report){
+  await gates[slot].WaitAsync(token);
+  try{var avoid=new HashSet<string>(excluded);while(true){token.ThrowIfCancellationRequested();lock(sync){foreach(string key in reserved)if(key!=null)avoid.Add(key);}
+    var candidate=await samplers[slot].DrawAsync(avoid,token,report);
+    // Reserve after the asynchronous read. Only this short in-memory operation is serialized.
+    lock(sync){token.ThrowIfCancellationRequested();if(reserved.Contains(candidate.Key)){avoid.Add(candidate.Key);continue;}reserved[slot]=candidate.Key;return candidate;}
+   }
+  }finally{gates[slot].Release();}
+ }
+ public void Dispose(){foreach(var sampler in samplers)sampler.Dispose();}
 }
 
 // The download belongs to the application, not to the selection dialog.
@@ -64,11 +81,11 @@ public static class RandomWallpaperDownloads {
 }
 
 sealed class RandomWallpapersForm : Forms.Form {
- readonly string share;readonly CatalogStore store=new CatalogStore();readonly CancellationTokenSource cancel=new CancellationTokenSource();readonly SemaphoreSlim drawGate=new SemaphoreSlim(1,1);RandomPathSampler sampler;
+ readonly string share;readonly CatalogStore store=new CatalogStore();readonly CancellationTokenSource cancel=new CancellationTokenSource();ParallelRandomPaths sampler;
  bool scanning;int previews;
  readonly RandomCandidate[] choices=new RandomCandidate[5];readonly Forms.PictureBox[] pictures=new Forms.PictureBox[5];readonly Forms.Label[] names=new Forms.Label[5];readonly SoftButton[] rerolls=new SoftButton[5];readonly bool[] ready=new bool[5];
  readonly Forms.Label status=new Forms.Label{Dock=Forms.DockStyle.Fill,AutoEllipsis=true};readonly SoftButton confirm=new SoftButton{Text="确定 · 下载并替换五张",Width=220,Height=40,Enabled=false};readonly SoftButton rescan=new SoftButton{Text="全部重抽",Width=120,Height=40};
- public RandomWallpapersForm(string source,Icon icon){share=source;sampler=new RandomPathSampler(share);Icon=icon;Text="拾景 · 随机五张";Size=new Size(1120,500);MinimumSize=new Size(1000,450);StartPosition=Forms.FormStartPosition.CenterParent;BackColor=Theme.Background;Font=new Font("Microsoft YaHei UI",10);
+ public RandomWallpapersForm(string source,Icon icon){share=source;sampler=new ParallelRandomPaths(share);Icon=icon;Text="拾景 · 随机五张";Size=new Size(1120,500);MinimumSize=new Size(1000,450);StartPosition=Forms.FormStartPosition.CenterParent;BackColor=Theme.Background;Font=new Font("Microsoft YaHei UI",10);
   var layout=new Forms.TableLayoutPanel{Dock=Forms.DockStyle.Fill,Padding=new Forms.Padding(24),RowCount=4,ColumnCount=1};layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,48));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,44));layout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,44));Controls.Add(layout);
   layout.Controls.Add(new Forms.Label{Text="随机五张 · 图片与视频原文件，不含 MPKG",Dock=Forms.DockStyle.Fill,Font=new Font(Font.FontFamily,16,FontStyle.Bold)},0,0);
   var cards=new Forms.TableLayoutPanel{Dock=Forms.DockStyle.Fill,ColumnCount=5,RowCount=1};layout.Controls.Add(cards,0,1);
@@ -76,16 +93,16 @@ sealed class RandomWallpapersForm : Forms.Form {
   layout.Controls.Add(status,0,2);var actions=new Forms.FlowLayoutPanel{Dock=Forms.DockStyle.Fill};actions.Controls.Add(confirm);actions.Controls.Add(rescan);layout.Controls.Add(actions,0,3);
   confirm.Click+=delegate{if(RandomWallpaperDownloads.Busy){status.Text="已有随机下载正在进行，请等待完成。";return;}RandomWallpaperDownloads.Start(choices.ToArray());Close();};rescan.Click+=async delegate{await Scan();};Shown+=async delegate{await Scan();};FormClosed+=delegate{cancel.Cancel();sampler.Dispose();foreach(var p in pictures)if(p.Image!=null)p.Image.Dispose();};
  }
- async Task Scan(){if(scanning||previews>0)return;scanning=true;confirm.Enabled=false;rescan.Enabled=false;foreach(var button in rerolls)button.Enabled=false;Array.Clear(ready,0,5);Array.Clear(choices,0,5);
+ async Task Scan(){if(scanning||previews>0)return;scanning=true;confirm.Enabled=false;rescan.Enabled=false;foreach(var button in rerolls)button.Enabled=false;Array.Clear(ready,0,5);Array.Clear(choices,0,5);sampler.Reset();
   try{await Task.WhenAll(Enumerable.Range(0,5).Select(Reroll));if(!IsDisposed)status.Text=ready.All(x=>x)?"已直接抽取五条不同的文件路径；满意后确认下载，替换五张旧壁纸。":"部分预览未完成，请在对应卡片点击换一张。";}
   catch(Exception e){if(!IsDisposed)status.Text="抽选未完成："+e.Message;}
   finally{scanning=false;if(!IsDisposed)rescan.Enabled=previews==0;}
  }
  async Task Reroll(int slot){previews++;rescan.Enabled=false;ready[slot]=false;confirm.Enabled=false;rerolls[slot].Enabled=false;
-  try{await drawGate.WaitAsync(cancel.Token);try{
-    var excluded=choices.Where(e=>e!=null).Select(e=>e.Key).Concat(store.Read().Entries.Where(store.Cached).Select(e=>e.SourceKey)).ToArray();
-    var selected=await sampler.DrawAsync(excluded,cancel.Token,s=>{if(!IsDisposed)status.Text="第 "+(slot+1)+" 张 · "+s;});if(IsDisposed)return;choices[slot]=selected;
-   }finally{drawGate.Release();}
+  try{
+    names[slot].Text="正在随机抽取……";
+    var excluded=store.Read().Entries.Where(store.Cached).Select(e=>e.SourceKey).ToArray();
+    var selected=await sampler.DrawAsync(slot,excluded,cancel.Token,s=>{if(!IsDisposed)names[slot].Text=s;});if(IsDisposed)return;choices[slot]=selected;
    names[slot].Text=choices[slot].Entry.file_name;var old=pictures[slot].Image;pictures[slot].Image=null;if(old!=null)old.Dispose();
    using(var client=new QuarkDirectoryClient(share)){var art=await client.LoadArtworkAsync(choices[slot].Entry,cancel.Token);if(IsDisposed){if(art!=null)art.Dispose();return;}pictures[slot].Image=art;ready[slot]=art!=null;if(art==null)names[slot].Text+="\n封面不可用，请换一张";}
   }catch(Exception e){if(!IsDisposed)status.Text="预览未完成："+e.Message+"；请换一张。";}

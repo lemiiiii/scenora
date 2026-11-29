@@ -36,7 +36,7 @@ public sealed class QuarkDirectoryClient : IDisposable {
     public static List<KeyValuePair<string,string>> DailyRoute(){return new List<KeyValuePair<string,string>>{new KeyValuePair<string,string>(LibraryId,"动态壁纸库"),new KeyValuePair<string,string>(DailyId,"每日更新")};}
     public const string DailyId="253e73b9255c4d789846bf3783c8266e";
     const string Api="https://drive-pc.quark.cn/1/clouddrive/share/sharepage/";
-    readonly HttpClient http=new HttpClient {Timeout=TimeSpan.FromSeconds(25)};
+    readonly HttpClient http=new HttpClient(new HttpClientHandler {MaxConnectionsPerServer=6}) {Timeout=TimeSpan.FromSeconds(25)};
     readonly JavaScriptSerializer json=new JavaScriptSerializer {MaxJsonLength=16777216};
     string token; public readonly string ShareId;
     public QuarkDirectoryClient(string shareId=QuarkSources.DefaultShare) { QuarkSources.ValidateShare(shareId);ShareId=shareId;ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12; }
@@ -99,7 +99,7 @@ public sealed class QuarkDirectoryClient : IDisposable {
     }
 
     public void Dispose(){http.Dispose();}
-    static readonly SemaphoreSlim artworkGate=new SemaphoreSlim(2);
+    static readonly SemaphoreSlim artworkGate=new SemaphoreSlim(5);
     public Task<Bitmap> LoadArtworkAsync(QuarkEntry entry,CancellationToken cancel) {
         // Keep network setup, disk IO and GDI decoding off the WinForms message thread.
         return Task.Run(async delegate {
