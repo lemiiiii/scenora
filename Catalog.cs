@@ -54,6 +54,10 @@ public class CatalogStore {
         return System.IO.Path.Combine(Videos,entry.FileName);
     }
     public bool Cached(WallpaperEntry entry) { return File.Exists(LocalPath(entry)); }
+    public List<WallpaperEntry> AddSharedFavorites(IEnumerable<WallpaperEntry> entries) {
+        var validated=entries.Select(e=>FavoriteShareCode.Validate(FavoriteShareCode.FromEntry(e))).ToList();
+        return Locked(delegate {var catalog=ReadUnlocked();var result=new List<WallpaperEntry>();foreach(var incoming in validated){var existing=catalog.Entries.FirstOrDefault(e=>e.Id==incoming.Id)??catalog.Entries.FirstOrDefault(e=>e.SourceKey==incoming.SourceKey);if(existing==null){existing=incoming;catalog.Entries.Add(existing);}else if(string.IsNullOrEmpty(existing.SourceKey)){existing.SourceKey=incoming.SourceKey;existing.SourceUrl=incoming.SourceUrl;}existing.Favorite=true;if(!result.Any(e=>e.Id==existing.Id))result.Add(existing);}Save(catalog);return result;});
+    }
     public void SetFavorite(string id,bool favorite){Locked(delegate {var c=ReadUnlocked();var entry=c.Entries.Single(e=>e.Id==id);if(entry.Favorite!=favorite){entry.Favorite=favorite;Save(c);}return true;});}
     public void ToggleFavorite(string id) { Locked(delegate { var c=ReadUnlocked(); var e=c.Entries.Single(x=>x.Id==id); e.Favorite=!e.Favorite; Save(c); return true; }); }
     void ReleaseIfPlaying(string path) {
