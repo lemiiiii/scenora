@@ -1,6 +1,10 @@
 <p align="center"><img src="Shijing-icon.png" width="96" alt="拾景图标"></p>
-<h1 align="center">拾景 · Shijing</h1>
-<p align="center">Windows 桌面壁纸工具：图片、原画视频与部分 MPKG 场景，一个列表管理。</p>
+<h1 align="center">拾景 · Scenora</h1>
+<p align="center">面向 Wallpaper Engine 壁纸生态，以低系统资源占用为目标的 Windows 轻量壁纸工具。</p>
+
+**Scenora（拾景）** 的名字融合 Scene（景象）与 Aurora（极光），寓意拾取风景，让桌面流动生光。
+
+项目借鉴 Wallpaper Engine 的动态桌面体验，支持图片、原画视频与部分 MPKG 场景，以按需启动、闲置释放和减少重复加载来控制系统资源占用。它使用非官方兼容渲染器，并非基于 Wallpaper Engine 官方源码或官方引擎构建，也不是其官方精简版本。目前尚未进行与 Wallpaper Engine 的同条件性能对比，实际资源占用取决于壁纸内容、分辨率和硬件。
 
 拾景使用 C# / WinForms 构建，视频和图片由 mpv 显示，MPKG 场景由 WebView2 中的开源 WebGL 渲染器处理。播放本地图片、视频无需 Steam；Wallpaper Engine 创意工坊内容仍需按其官方规则获取。
 
@@ -42,8 +46,8 @@
 依赖安装脚本固定了 WebView2 SDK 和 mpv 版本，并校验下载包 SHA-256。当前 mpv 包为 **x86-64-v3**，需要兼容该指令集的 CPU；旧 CPU 可自行提供兼容的 Windows x64 mpv 至 `runtime/mpv.exe`。
 
 ```powershell
-git clone https://github.com/lemiiiii/shijing.git
-cd shijing
+git clone https://github.com/lemiiiii/scenora.git
+cd scenora
 .\Setup-Dependencies.ps1
 .\Build.ps1
 .\Shijing.exe

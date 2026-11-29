@@ -7,7 +7,7 @@
 - Directory: `runtime/scene/`
 - License: GPL-3.0-or-later; see `runtime/scene/LICENSE`.
 - Original provenance and dependencies: `PROVENANCE.md`, `MODIFICATIONS.md`, `THIRD-PARTY.md` in that directory.
-- Shijing hosts this browser renderer in an isolated local WebView2 profile. Upstream statements describing the DSH host refer to that upstream project, not Shijing.
+- Scenora hosts this browser renderer in an isolated local WebView2 profile. Upstream statements describing the DSH host refer to that upstream project, not Scenora.
 - Local packaging adds byte-for-byte root aliases of `core/*.mjs`, `core/*.js`, and `bundle.js` for static URL resolution. Source algorithms are unchanged. Original synthetic samples are included; personal wallpapers are not.
 
 ## mpv
@@ -25,6 +25,6 @@
 - SDK license: `runtime/webview2-LICENSE.txt`.
 - SDK DLLs are restored by `Setup-Dependencies.ps1`, not committed. The separately installed Evergreen Runtime is supplied by Microsoft.
 
-## Shijing code
+## Scenora (拾景) code
 
-No separate license grant is currently specified for the original Shijing host code. Public repository visibility does not replace an explicit license. All third-party notices and license obligations remain applicable.
+No separate license grant is currently specified for the original Scenora host code. Public repository visibility does not replace an explicit license. All third-party notices and license obligations remain applicable.
