@@ -205,7 +205,7 @@ class Player : IDisposable {
     }
 }
 
-class MainForm : Forms.Form {
+class MainForm : StarForm {
     readonly EventWaitHandle showRequest=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\ShijingShowMain");
     IdleUpdater updater;
     bool scanning,deleting;
@@ -216,13 +216,17 @@ class MainForm : Forms.Form {
     readonly string settingsFile;
     readonly CatalogStore catalog = new CatalogStore();
     WallpaperEntry[] visibleEntries = new WallpaperEntry[0];
-    readonly Forms.CheckBox favoritesOnly = new Forms.CheckBox();
+    readonly Forms.CheckBox favoritesOnly = new StarToggle();
     readonly HeartButton favoriteButton = new HeartButton();
     readonly Icon appIcon = new Icon(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Shijing.ico"));
     DateTime catalogStamp = DateTime.MinValue;
     bool externalResume;
     Preferences prefs = new Preferences();
     readonly SmoothWallpaperList list = new SmoothWallpaperList();
+    readonly CoverPicture hero = new CoverPicture {Dock=Forms.DockStyle.Fill};
+    readonly Forms.Label heroTitle=new Forms.Label {Dock=Forms.DockStyle.Top,Height=32,AutoEllipsis=true};
+    readonly Forms.Label heroHint=new Forms.Label {Dock=Forms.DockStyle.Top,Height=25,Text="选择壁纸查看封面 · 双击应用到桌面",ForeColor=Theme.Muted};
+    readonly SemaphoreSlim heroGate=new SemaphoreSlim(1);int heroVersion;string heroId="";readonly CancellationTokenSource heroLifetime=new CancellationTokenSource();
     readonly SelectableText status = new SelectableText();
     readonly SelectableText downloadStatus = new SelectableText();
     readonly SelectableText selectedPath = new SelectableText();
@@ -230,7 +234,7 @@ class MainForm : Forms.Form {
     ExplorerForm explorerWindow;
     readonly Forms.Label info = new Forms.Label();
     readonly Forms.NumericUpDown minutes = new Forms.NumericUpDown();
-    readonly Forms.CheckBox rotate = new Forms.CheckBox(), random = new Forms.CheckBox();
+    readonly Forms.CheckBox rotate = new StarToggle(), random = new StarToggle();
     readonly Forms.Timer timer = new Forms.Timer(), health = new Forms.Timer(), testTimer = new Forms.Timer();
     readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
     readonly Random rng = new Random();
@@ -256,28 +260,34 @@ class MainForm : Forms.Form {
         QuarkBrowser.Initialize(this);
         Text="拾景";
         Icon=appIcon;
-        Size=new Size(1100,640); MinimumSize=new Size(1060,600); StartPosition=Forms.FormStartPosition.CenterScreen;
+        Size=new Size(1220,800); MinimumSize=new Size(1100,700); StartPosition=Forms.FormStartPosition.CenterScreen;
         Font=new Font("Microsoft YaHei UI",10); BackColor=Theme.Background; ForeColor=Theme.Text;DoubleBuffered=true;
         var layout=new Forms.TableLayoutPanel { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(32), RowCount=6, ColumnCount=1 };
-        foreach(int h in new[]{52,44,0,72,68,52}) layout.RowStyles.Add(new Forms.RowStyle(h==0?Forms.SizeType.Percent:Forms.SizeType.Absolute,h==0?100:h));
+        foreach(int h in new[]{60,48,0,68,60,52}) layout.RowStyles.Add(new Forms.RowStyle(h==0?Forms.SizeType.Percent:Forms.SizeType.Absolute,h==0?100:h));
         Controls.Add(layout);
         var header=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Forms.Padding.Empty};
-        header.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,100));header.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Absolute,112));
-        header.Controls.Add(new Forms.Label {Text="拾景",Font=new Font(Font.FontFamily,24,FontStyle.Bold),AutoSize=true},0,0);layout.Controls.Add(header,0,0);
+        header.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,100));header.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Absolute,370));
+        header.Controls.Add(new Forms.Label {Text="拾景  /  SCENORA",Font=new Font(Font.FontFamily,22,FontStyle.Bold),AutoSize=true},0,0);header.Controls.Add(new StarBanner {Dock=Forms.DockStyle.Fill},1,0);layout.Controls.Add(header,0,0);
         info.Text="本地视频 · 静音循环 · 无需 Steam"; info.AutoSize=true; info.ForeColor=Theme.Muted; var details=new Forms.Panel {Dock=Forms.DockStyle.Fill};info.Dock=Forms.DockStyle.Top;selectedPath.Dock=Forms.DockStyle.Bottom;selectedPath.Height=22;selectedPath.Text=catalog.Videos;details.Controls.Add(selectedPath);details.Controls.Add(info);layout.Controls.Add(details,0,1);
-        list.Dock=Forms.DockStyle.Fill; list.BackColor=Theme.Surface; list.ForeColor=ForeColor; list.ItemHeight=52;
+        list.Dock=Forms.DockStyle.Fill; list.BackColor=Theme.Surface; list.ForeColor=ForeColor; list.ItemHeight=72;
         rowThumbnails=new RowThumbnailCache(catalog,delegate{if(!IsDisposed&&!list.IsDisposed)list.Invalidate();});
         list.DrawItem+=DrawWallpaperRow;
-        list.DoubleClick+=delegate { Safe(PlaySelected); }; layout.Controls.Add(list,0,2);
-        list.SelectedIndexChanged+=delegate { UpdateHeart();selectedPath.Text=list.SelectedIndex>=0&&list.SelectedIndex<visibleEntries.Length?catalog.LocalPath(visibleEntries[list.SelectedIndex]):catalog.Videos; };
-        var buttons=new Forms.FlowLayoutPanel { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,18,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
+        list.DoubleClick+=delegate { Safe(PlaySelected); };
+        var libraryBody=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Forms.Padding.Empty};
+        libraryBody.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,57));libraryBody.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,43));
+        var previewCard=new GlassPanel {Dock=Forms.DockStyle.Fill,Margin=new Forms.Padding(0,0,20,0),Padding=new Forms.Padding(16)};
+        var previewLayout=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,RowCount=3,ColumnCount=1};previewLayout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));previewLayout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,38));previewLayout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,28));
+        heroTitle.Font=new Font(Font.FontFamily,13,FontStyle.Bold);heroTitle.Padding=new Forms.Padding(0,7,0,0);previewLayout.Controls.Add(hero,0,0);previewLayout.Controls.Add(heroTitle,0,1);previewLayout.Controls.Add(heroHint,0,2);previewCard.Controls.Add(previewLayout);hero.DoubleClick+=delegate{Safe(PlaySelected);};
+        var libraryCard=new GlassPanel{Dock=Forms.DockStyle.Fill,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(10)};var libraryLabel=new Forms.Label {Text="我的壁纸",Dock=Forms.DockStyle.Top,Height=38,Padding=new Forms.Padding(8,4,0,0),Font=new Font(Font.FontFamily,12,FontStyle.Bold)};libraryCard.Controls.Add(list);libraryCard.Controls.Add(libraryLabel);libraryBody.Controls.Add(previewCard,0,0);libraryBody.Controls.Add(libraryCard,1,0);layout.Controls.Add(libraryBody,0,2);
+        list.SelectedIndexChanged+=delegate { UpdateHeart();UpdateHero();selectedPath.Text=list.SelectedIndex>=0&&list.SelectedIndex<visibleEntries.Length?catalog.LocalPath(visibleEntries[list.SelectedIndex]):catalog.Videos; };
+        var buttons=new Forms.FlowLayoutPanel { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,16,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
         buttons.Controls.Add(Button("下一张",delegate { Next(); }));
         buttons.Controls.Add(Button("刷新列表",delegate { ScanLocalFiles(); }));
         buttons.Controls.Add(favoriteButton);
         buttons.Controls.Add(Button("喜欢列表",delegate {using(var favorites=new FavoritesForm(catalog,appIcon,delegate(WallpaperEntry entry){if(catalog.Cached(entry))Play(catalog.LocalPath(entry));else SetStatus("壁纸已清理，请在喜欢列表中点击重新下载。");}))favorites.ShowDialog(this);}));
         buttons.Controls.Add(Button("删除壁纸",delegate { DeleteSelected(); }));
         layout.Controls.Add(buttons,0,3);
-        var options=new Forms.FlowLayoutPanel { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,18,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
+        var options=new DarkFlowPanel { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,18,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
         rotate.Text="自动轮播"; rotate.AutoSize=true; rotate.Checked=prefs.Rotate;
         rotate.FlatStyle=Forms.FlatStyle.Flat;rotate.ForeColor=Theme.Accent;
         minutes.Minimum=1; minutes.Maximum=24; minutes.Value=Math.Max(1,Math.Min(24,prefs.Minutes/60)); minutes.Width=70;
@@ -285,22 +295,22 @@ class MainForm : Forms.Form {
         random.FlatStyle=Forms.FlatStyle.Flat;random.ForeColor=Theme.Accent;minutes.BackColor=Theme.Raised;minutes.ForeColor=Theme.Text;
         rotate.Margin=new Forms.Padding(0,5,20,0); minutes.Margin=new Forms.Padding(0,2,8,0); random.Margin=new Forms.Padding(24,5,28,0);
         options.Controls.AddRange(new Forms.Control[]{rotate,minutes,new Forms.Label {Text="小时",AutoSize=true,Margin=new Forms.Padding(0,5,0,0)},random,favoritesOnly});
-        var idleOption=new Forms.CheckBox {Text="闲置 10 分钟后更新",AutoSize=true,Checked=prefs.IdleDownload,FlatStyle=Forms.FlatStyle.Flat,Margin=new Forms.Padding(24,5,0,0)};
+        var idleOption=new StarToggle {Text="闲置 10 分钟后更新",AutoSize=true,Checked=prefs.IdleDownload,FlatStyle=Forms.FlatStyle.Flat,Margin=new Forms.Padding(24,5,0,0)};
         updater=new IdleUpdater(catalog,delegate(string message){if(!IsDisposed)BeginInvoke(new Action(delegate {SetStatus(message);}));});updater.Enabled=prefs.IdleDownload;
         idleOption.CheckedChanged+=delegate {prefs.IdleDownload=idleOption.Checked;updater.Enabled=idleOption.Checked;Save();};options.Controls.Add(idleOption);
-        var settingsWindow=new Forms.Form {Text="拾景设置",Icon=appIcon,Size=new Size(490,620),FormBorderStyle=Forms.FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,StartPosition=Forms.FormStartPosition.CenterParent,BackColor=Theme.Background,ForeColor=Theme.Text,Font=Font};
+        var settingsWindow=new StarForm {Text="拾景设置",Icon=appIcon,Size=new Size(560,790),FormBorderStyle=Forms.FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,StartPosition=Forms.FormStartPosition.CenterParent,BackColor=Theme.Background,ForeColor=Theme.Text,Font=Font};
         options.Controls.Clear();options.AutoScroll=true;options.Padding=new Forms.Padding(24);options.FlowDirection=Forms.FlowDirection.TopDown;options.WrapContents=false;
         var rotationRow=new Forms.FlowLayoutPanel {Width=350,Height=48,Margin=Forms.Padding.Empty};
         rotate.Margin=new Forms.Padding(0,5,14,0);rotationRow.Controls.AddRange(new Forms.Control[]{rotate,minutes,new Forms.Label {Text="小时",AutoSize=true,Margin=new Forms.Padding(0,5,0,0)}});
-        options.Controls.Add(rotationRow);options.Controls.Add(random);options.Controls.Add(favoritesOnly);options.Controls.Add(idleOption);
+        options.Controls.Add(SettingsHeading("播放与轮播"));options.Controls.Add(rotationRow);options.Controls.Add(random);options.Controls.Add(favoritesOnly);options.Controls.Add(SettingsHeading("自动更新"));options.Controls.Add(idleOption);
         random.Margin=favoritesOnly.Margin=idleOption.Margin=new Forms.Padding(0,8,0,12);
-        var saverOption=new Forms.CheckBox {Text="启用屏保（拾景运行时）",AutoSize=true,Checked=prefs.ScreenSaver,Margin=new Forms.Padding(0,8,0,12)};
+        var saverOption=new StarToggle {Text="启用屏保（拾景运行时）",AutoSize=true,Checked=prefs.ScreenSaver,Margin=new Forms.Padding(0,8,0,12)};
         var saverMinutes=new Forms.NumericUpDown {Minimum=1,Maximum=240,Value=Math.Max(1,Math.Min(240,prefs.ScreenSaverMinutes)),Width=64};
         var saverRow=new Forms.FlowLayoutPanel {Width=400,Height=46};saverRow.Controls.Add(new Forms.Label{Text="闲置分钟",AutoSize=true,Margin=new Forms.Padding(0,8,10,0)});saverRow.Controls.Add(saverMinutes);saverRow.Controls.Add(Button("预览屏保",delegate{StartScreenSaver();}));
-        saverOption.CheckedChanged+=delegate{prefs.ScreenSaver=saverOption.Checked;Save();};saverMinutes.ValueChanged+=delegate{prefs.ScreenSaverMinutes=(int)saverMinutes.Value;Save();};options.Controls.Add(saverOption);options.Controls.Add(saverRow);
+        saverOption.CheckedChanged+=delegate{prefs.ScreenSaver=saverOption.Checked;Save();};saverMinutes.ValueChanged+=delegate{prefs.ScreenSaverMinutes=(int)saverMinutes.Value;Save();};options.Controls.Add(SettingsHeading("屏保"));options.Controls.Add(saverOption);options.Controls.Add(saverRow);
         options.Controls.Add(new Forms.Label{Text="屏保使用另一张本地壁纸；移动鼠标或按键退出。",AutoSize=true,ForeColor=Theme.Muted});
-        var lockOption=new Forms.CheckBox{Text="使用拾景壁纸作为 Windows 锁屏",AutoSize=true,Checked=prefs.LockScreen,Margin=new Forms.Padding(0,20,0,12)};
-        lockOption.CheckedChanged+=delegate{prefs.LockScreen=lockOption.Checked;lockScreen.Enabled=lockOption.Checked;Save();lockScreen.Tick();};options.Controls.Add(lockOption);
+        var lockOption=new StarToggle{Text="使用拾景壁纸作为 Windows 锁屏",AutoSize=true,Checked=prefs.LockScreen,Margin=new Forms.Padding(0,20,0,12)};
+        lockOption.CheckedChanged+=delegate{prefs.LockScreen=lockOption.Checked;lockScreen.Enabled=lockOption.Checked;Save();lockScreen.Tick();};options.Controls.Add(SettingsHeading("锁屏"));options.Controls.Add(lockOption);
         options.Controls.Add(Button("锁屏换一张",delegate{if(!prefs.LockScreen){lockOption.Checked=true;}lockScreen.Refresh();lockScreen.Tick();}));
         var lockInfo=new Forms.Label{AutoSize=true,MaximumSize=new Size(410,0),ForeColor=Theme.Muted,Margin=new Forms.Padding(0,12,0,0)};options.Controls.Add(lockInfo);
         settingsWindow.Controls.Add(options);var settingsButton=new GearButton {Anchor=Forms.AnchorStyles.Right|Forms.AnchorStyles.Top};settingsButton.Click+=delegate {settingsWindow.ShowDialog(this);};settingsButton.Anchor=Forms.AnchorStyles.Top|Forms.AnchorStyles.Right;settingsButton.Location=new Point(ClientSize.Width-42,10);Controls.Add(settingsButton);settingsButton.BringToFront();
@@ -324,12 +334,21 @@ class MainForm : Forms.Form {
         tray.ContextMenuStrip=menu; tray.DoubleClick+=delegate { RestoreFromTray(); };
         // Use the standard Windows taskbar behavior when minimized.
         FormClosing+=delegate(object s, Forms.FormClosingEventArgs e) { if(!exiting && e.CloseReason==Forms.CloseReason.UserClosing) { e.Cancel=true; HideToTray(); tray.ShowBalloonTip(1500,"拾景仍在播放","右键托盘图标选择“关闭软件”即可退出并恢复原桌面。",Forms.ToolTipIcon.Info); } };
-        FormClosed+=delegate {rowThumbnails.Dispose();lockScreen.Dispose();RandomWallpaperDownloads.Stop();if(saver!=null)saver.Close();QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
+        FormClosed+=delegate {heroLifetime.Cancel();heroVersion++;if(hero.Image!=null){hero.Image.Dispose();hero.Image=null;}rowThumbnails.Dispose();lockScreen.Dispose();RandomWallpaperDownloads.Stop();if(saver!=null)saver.Close();QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
         LoadFiles(); Configure();
         Shown+=delegate { if(files.Length>0) Safe(PlaySelected); Activate();list.Focus(); if(testing) { testTimer.Interval=8000; testTimer.Tick+=TestTick; testTimer.Start(); } };
     }
+    Forms.Label SettingsHeading(string text){return new Forms.Label{Text=text,AutoSize=false,Width=430,Height=38,ForeColor=Theme.Accent,Font=new Font(Font.FontFamily,12,FontStyle.Bold),Margin=new Forms.Padding(0,12,0,6)};}
+    async void UpdateHero(){
+        int index=list.SelectedIndex;if(index<0||index>=visibleEntries.Length){heroId="";heroVersion++;heroTitle.Text="还没有壁纸";var previous=hero.Image;hero.Image=null;if(previous!=null)previous.Dispose();return;}
+        var entry=visibleEntries[index];heroTitle.Text=entry.Title;if(heroId==entry.Id)return;heroId=entry.Id;heroHint.Text="按主屏幕比例居中裁切 · 双击应用到桌面";int version=++heroVersion;var old=hero.Image;hero.Image=null;if(old!=null)old.Dispose();
+        try{string file=await ThumbnailStore.EnsureAsync(catalog,entry,heroLifetime.Token);if(file==null||IsDisposed||version!=heroVersion)return;
+            await heroGate.WaitAsync(heroLifetime.Token);Bitmap bitmap;
+            try{if(IsDisposed||version!=heroVersion)return;bitmap=await Task.Run(delegate{string original=catalog.LocalPath(entry);string source=CatalogStore.IsImagePath(entry.FileName)&&File.Exists(original)?original:file;using(var image=System.Drawing.Image.FromFile(source)){float scale=Math.Min(1f,Math.Min(960f/image.Width,600f/image.Height));var result=new Bitmap(Math.Max(1,(int)(image.Width*scale)),Math.Max(1,(int)(image.Height*scale)));using(var g=Graphics.FromImage(result)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(image,0,0,result.Width,result.Height);}return result;}});}finally{heroGate.Release();}if(IsDisposed||version!=heroVersion){bitmap.Dispose();return;}hero.Image=bitmap;
+        }catch(OperationCanceledException){}catch(Exception){if(!IsDisposed&&version==heroVersion)heroHint.Text="暂无封面 · 双击右侧壁纸应用到桌面";}
+    }
     Forms.Button Button(string text, Action action) {
-        var b=new SoftButton { Text=text,Width=Math.Max(112,Forms.TextRenderer.MeasureText(text,Font).Width+40),Height=42,Accent=text=="播放到桌面" };
+        var b=new SoftButton { Text=text,Width=Math.Max(112,Forms.TextRenderer.MeasureText(text,Font).Width+40),Height=42,Accent=text=="下一张" };
         b.Click+=delegate { Safe(action); }; return b;
     }
     void DrawWallpaperRow(object sender,Forms.DrawItemEventArgs e) {
@@ -339,12 +358,12 @@ class MainForm : Forms.Form {
         var card=new RectangleF(e.Bounds.X+8,e.Bounds.Y+5,e.Bounds.Width-16,e.Bounds.Height-10);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
         using(var path=Theme.Round(card,9))using(var fill=new SolidBrush(selected?Theme.Selection:Theme.Surface))e.Graphics.FillPath(fill,path);
         if(selected)using(var pen=new Pen(Theme.Border))using(var path=Theme.Round(card,9))e.Graphics.DrawPath(pen,path);
-        var thumb=new Rectangle(e.Bounds.X+18,e.Bounds.Y+8,64,36);var thumbnail=rowThumbnails.Get(item);var saved=e.Graphics.Save();
-        using(var clip=Theme.Round(thumb,5)){e.Graphics.SetClip(clip,CombineMode.Intersect);using(var fill=new SolidBrush(Theme.Raised))e.Graphics.FillRectangle(fill,thumb);if(thumbnail!=null)e.Graphics.DrawImage(thumbnail,thumb);else Theme.DrawFileIcon(e.Graphics,thumb.X+21,thumb.Y+7,CatalogStore.IsImagePath(item.FileName)?"image":CatalogStore.IsScenePath(item.FileName)?"archive":"video");}e.Graphics.Restore(saved);
-        using(var titleFont=new Font(Font.FontFamily,11,FontStyle.Bold))Forms.TextRenderer.DrawText(e.Graphics,item.Title,titleFont,new Rectangle(e.Bounds.X+96,e.Bounds.Y+5,e.Bounds.Width-154,22),Theme.Text,Forms.TextFormatFlags.EndEllipsis|Forms.TextFormatFlags.VerticalCenter);
+        var thumb=new Rectangle(e.Bounds.X+18,e.Bounds.Y+13,80,45);var thumbnail=rowThumbnails.Get(item);var saved=e.Graphics.Save();
+        using(var clip=Theme.Round(thumb,5)){e.Graphics.SetClip(clip,CombineMode.Intersect);using(var fill=new SolidBrush(Theme.Raised))e.Graphics.FillRectangle(fill,thumb);if(thumbnail!=null)WallpaperFraming.Draw(e.Graphics,thumbnail,thumb);else Theme.DrawFileIcon(e.Graphics,thumb.X+21,thumb.Y+7,CatalogStore.IsImagePath(item.FileName)?"image":CatalogStore.IsScenePath(item.FileName)?"archive":"video");}e.Graphics.Restore(saved);
+        using(var titleFont=new Font(Font.FontFamily,11,FontStyle.Bold))Forms.TextRenderer.DrawText(e.Graphics,item.Title,titleFont,new Rectangle(e.Bounds.X+112,e.Bounds.Y+12,e.Bounds.Width-152,23),Theme.Text,Forms.TextFormatFlags.EndEllipsis|Forms.TextFormatFlags.VerticalCenter);
         string detail=catalog.Cached(item)?(CatalogStore.IsImagePath(item.FileName)?"静态图片  ·  ":"动态视频  ·  ")+(item.Bytes/1048576.0).ToString("F1")+" MB":"已收藏  ·  缓存已清理，可从来源找回";
-        Forms.TextRenderer.DrawText(e.Graphics,detail,Font,new Rectangle(e.Bounds.X+96,e.Bounds.Y+28,e.Bounds.Width-154,20),Theme.Muted,Forms.TextFormatFlags.EndEllipsis);
-        if(item.Favorite)Forms.TextRenderer.DrawText(e.Graphics,"♥",Font,new Rectangle(e.Bounds.Right-46,e.Bounds.Y+14,24,24),Theme.Text);
+        Forms.TextRenderer.DrawText(e.Graphics,detail,Font,new Rectangle(e.Bounds.X+112,e.Bounds.Y+40,e.Bounds.Width-152,20),Theme.Muted,Forms.TextFormatFlags.EndEllipsis);
+        if(item.Favorite)Forms.TextRenderer.DrawText(e.Graphics,"♥",Font,new Rectangle(e.Bounds.Right-36,e.Bounds.Y+22,24,24),Color.FromArgb(240,112,145));
     }
     void CheckScreenSaver(){if(!prefs.ScreenSaver||saver!=null||replacingRandom)return;uint stamp=WallpaperScreenSaver.InputStamp();if(WallpaperScreenSaver.IdleMilliseconds>=(uint)prefs.ScreenSaverMinutes*60000&&stamp!=saverAttempt){saverAttempt=stamp;Safe(StartScreenSaver);}}
     void StartScreenSaver(){if(saver!=null)return;var candidates=WallpaperScreenSaver.Candidates(catalog,current);if(candidates.Length==0){SetStatus("屏保需要至少另一张已下载的壁纸。");return;}saver=new WallpaperScreenSaver(candidates[rng.Next(candidates.Length)]);var desktopPlayer=player;bool resume=desktopPlayer!=null&&CatalogStore.IsVideoPath(current);if(resume)desktopPlayer.Pause();saver.FormClosed+=delegate{saver=null;if(resume&&player==desktopPlayer&&!exiting)desktopPlayer.Play();};saver.Show();}

@@ -4,9 +4,9 @@ using System.Windows.Forms;
 using System.Threading;
 using System.Threading.Tasks;
 
-class ArtworkPreview : Form {
+class ArtworkPreview : StarForm {
     readonly CancellationTokenSource cancel=new CancellationTokenSource();
-    readonly PictureBox image=new PictureBox {Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Theme.Surface};
+    readonly PictureBox image=new CoverPicture {Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Theme.Surface};
     readonly Label state=new Label {Dock=DockStyle.Fill,ForeColor=Theme.Muted,Padding=new Padding(0,12,0,0)};
     public ArtworkPreview(QuarkDirectoryClient client,QuarkEntry entry,Icon icon,bool ownsClient=false) {
         Icon=icon;Text="拾景 · "+(entry.IsPackage?"壁纸包封面":entry.IsVideo?"视频封面":"图片预览");Size=new Size(1120,750);MinimumSize=new Size(700,500);StartPosition=FormStartPosition.CenterParent;BackColor=Theme.Background;ForeColor=Theme.Text;Font=new Font("Microsoft YaHei UI",10);

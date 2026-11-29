@@ -1,4 +1,4 @@
-using System;using System.IO;using System.Linq;using System.Text;using System.Text.RegularExpressions;using System.Collections.Generic;using System.Diagnostics;using System.Threading;using System.Threading.Tasks;using System.Drawing;using System.Windows.Forms;
+﻿using System;using System.IO;using System.Linq;using System.Text;using System.Text.RegularExpressions;using System.Collections.Generic;using System.Diagnostics;using System.Threading;using System.Threading.Tasks;using System.Drawing;using System.Windows.Forms;
 
 // Owns downloads independently of the browsing window. Only original video files are imported.
 public sealed class WorkshopDownloads : IDisposable {
@@ -67,11 +67,11 @@ public sealed class WorkshopDownloads : IDisposable {
  public void Dispose(){lifetime.Cancel();CancelAll();}
 }
 
-class WorkshopProgressForm : Form {
+class WorkshopProgressForm : StarForm {
  readonly PictureBox qrImage=new PictureBox{Dock=DockStyle.Top,Height=370,BackColor=Color.White,SizeMode=PictureBoxSizeMode.CenterImage,Visible=false};int qrVersion=-1;
- readonly TextBox log=new TextBox{Multiline=true,ReadOnly=true,WordWrap=false,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,BackColor=Color.White,ForeColor=Color.Black,Font=new Font("Consolas",9),HideSelection=true};
+ readonly TextBox log=new TextBox{Multiline=true,ReadOnly=true,WordWrap=false,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,BackColor=Theme.Surface,ForeColor=Theme.Text,Font=new Font("Consolas",9),HideSelection=true};
  readonly Label state=new Label{Dock=DockStyle.Top,Height=54,Padding=new Padding(8)};readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=500};
- public WorkshopProgressForm(Icon icon){Text="拾景 · 工坊下载进度 / Steam 扫码";Icon=icon;Size=new Size(850,820);MinimumSize=new Size(700,650);StartPosition=FormStartPosition.CenterScreen;BackColor=Theme.Background;var cancel=new SoftButton{Text="取消工坊下载",Dock=DockStyle.Bottom,Height=40};Controls.Add(log);Controls.Add(qrImage);Controls.Add(state);Controls.Add(cancel);cancel.Click+=delegate{WorkshopDownloads.Shared.CancelAll();};timer.Tick+=delegate{RefreshStatus();};Shown+=delegate{RefreshStatus();timer.Start();};FormClosed+=delegate{timer.Dispose();if(qrImage.Image!=null)qrImage.Image.Dispose();};}
+ public WorkshopProgressForm(Icon icon){Text="拾景 · 工坊下载进度 / Steam 扫码";Icon=icon;Size=new Size(850,820);MinimumSize=new Size(700,650);StartPosition=FormStartPosition.CenterScreen;BackColor=Theme.Background;Padding=new Padding(24);var cancel=new SoftButton{Text="取消工坊下载",Dock=DockStyle.Bottom,Height=40};Controls.Add(log);Controls.Add(qrImage);Controls.Add(state);Controls.Add(cancel);cancel.Click+=delegate{WorkshopDownloads.Shared.CancelAll();};timer.Tick+=delegate{RefreshStatus();};Shown+=delegate{RefreshStatus();timer.Start();};FormClosed+=delegate{timer.Dispose();if(qrImage.Image!=null)qrImage.Image.Dispose();};}
  void RefreshStatus(){if(qrVersion!=WorkshopDownloads.Shared.QrVersion){qrVersion=WorkshopDownloads.Shared.QrVersion;var old=qrImage.Image;qrImage.Image=WorkshopDownloads.Shared.QrImage();qrImage.Visible=qrImage.Image!=null;if(old!=null)old.Dispose();}state.Text=WorkshopDownloads.Shared.Status+"\r\n关闭此窗口不停止下载；扫码只在本机处理，不保存密码。";string text=WorkshopDownloads.Shared.Transcript;if(log.Text!=text){log.Text=text;log.SelectionStart=log.TextLength;log.ScrollToCaret();}}
 }
 

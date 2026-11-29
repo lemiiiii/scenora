@@ -5,20 +5,24 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 static class Theme {
-    public static readonly Color Background=Color.FromArgb(246,246,246), Surface=Color.FromArgb(255,255,255), Raised=Color.FromArgb(238,238,238), Border=Color.FromArgb(215,215,215), Text=Color.FromArgb(42,42,42), Muted=Color.FromArgb(112,112,112), Accent=Color.FromArgb(60,60,60), Selection=Color.FromArgb(235,235,235);
+    [System.Runtime.InteropServices.DllImport("uxtheme.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr handle,string app,string id);
+    public static void DarkChrome(Control control){if(control.IsHandleCreated)SetWindowTheme(control.Handle,"DarkMode_Explorer",null);else control.HandleCreated+=delegate{SetWindowTheme(control.Handle,"DarkMode_Explorer",null);};}
+    public static Control InputCard(Control input,string title){var card=new GlassPanel{Dock=DockStyle.Fill,Padding=new Padding(12),Margin=new Padding(0,0,0,12)};input.Dock=DockStyle.Fill;input.BackColor=Surface;input.ForeColor=Text;var box=input as TextBoxBase;if(box!=null)box.BorderStyle=BorderStyle.None;var list=input as ListBox;if(list!=null)list.BorderStyle=BorderStyle.None;card.Controls.Add(input);card.Controls.Add(new Label{Text=title,Dock=DockStyle.Top,Height=30,ForeColor=Muted});return card;}
+
+    public static readonly Color Background=Color.FromArgb(25,29,48), Surface=Color.FromArgb(33,39,61), Raised=Color.FromArgb(46,53,79), Border=Color.FromArgb(83,94,127), Text=Color.FromArgb(235,238,252), Muted=Color.FromArgb(163,176,204), Accent=Color.FromArgb(176,163,239), Selection=Color.FromArgb(57,57,91);
     public static GraphicsPath Round(RectangleF r,float radius) {
         var p=new GraphicsPath();float d=radius*2;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;
     }
     public static void PaintButton(Graphics g,Rectangle bounds,bool hover,bool down,bool accent,bool enabled) {
         g.SmoothingMode=SmoothingMode.AntiAlias;
         var rect=new RectangleF(1,1,bounds.Width-3,bounds.Height-4);
-        using(var shadow=Round(new RectangleF(1,3,rect.Width,rect.Height),9))using(var b=new SolidBrush(Color.FromArgb(226,226,226)))g.FillPath(b,shadow);
+        using(var shadow=Round(new RectangleF(1,3,rect.Width,rect.Height),9))using(var b=new SolidBrush(Color.FromArgb(31,35,54)))g.FillPath(b,shadow);
         using(var path=Round(rect,9)) {
-            Color top=accent?Color.FromArgb(66,66,66):hover?Color.FromArgb(244,244,244):Color.FromArgb(255,255,255);
-            Color bottom=accent?Color.FromArgb(44,44,44):Color.FromArgb(245,245,245);
-            if(down){top=accent?Color.FromArgb(32,32,32):Color.FromArgb(225,225,225);bottom=top;} if(!enabled){top=Surface;bottom=Surface;}
+            Color top=accent?Color.FromArgb(125,110,190):hover?Color.FromArgb(73,85,118):Color.FromArgb(58,69,100);
+            Color bottom=accent?Color.FromArgb(83,85,146):Color.FromArgb(49,60,88);
+            if(down){top=accent?Color.FromArgb(74,69,124):Color.FromArgb(46,51,80);bottom=top;} if(!enabled){top=Surface;bottom=Surface;}
             using(var fill=new LinearGradientBrush(rect,top,bottom,90))g.FillPath(fill,path);
-            using(var stroke=new Pen(accent?Color.FromArgb(60,60,60):Border))g.DrawPath(stroke,path);
+            using(var stroke=new Pen(accent?Color.FromArgb(166,157,224):Border))g.DrawPath(stroke,path);
         }
     }
     public static void DrawFileIcon(Graphics g,float x,float y,string kind){
@@ -35,15 +39,16 @@ static class Theme {
     }
     public static void StyleDirectory(ListView list) {
         list.OwnerDraw=true;list.BackColor=Surface;list.ForeColor=Text;
-        var images=new ImageList {ImageSize=new Size(1,38)};images.Images.Add(new Bitmap(1,38));list.SmallImageList=images;
+        var images=new ImageList {ImageSize=new Size(1,44)};images.Images.Add(new Bitmap(1,44));list.SmallImageList=images;
         list.Disposed+=delegate {images.Dispose();};
         list.DrawColumnHeader+=delegate(object s,DrawListViewColumnHeaderEventArgs e) {
             using(var fill=new SolidBrush(Raised))e.Graphics.FillRectangle(fill,e.Bounds);
             using(var font=new Font(list.Font,FontStyle.Bold))TextRenderer.DrawText(e.Graphics,e.Header.Text,font,new Rectangle(e.Bounds.X+12,e.Bounds.Y,e.Bounds.Width-12,e.Bounds.Height),Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
         };
-        list.DrawItem+=delegate(object s,DrawListViewItemEventArgs e){if(list.View!=View.Details)e.DrawDefault=true;};
+        list.DrawItem+=delegate(object s,DrawListViewItemEventArgs e){if(list.View!=View.Details)e.DrawDefault=true;else using(var fill=new SolidBrush(e.Item.Selected?Selection:Surface))e.Graphics.FillRectangle(fill,new Rectangle(0,e.Bounds.Y,list.ClientSize.Width,e.Bounds.Height));};
+        list.SizeChanged+=delegate{if(list.Columns.Count<2||list.ClientSize.Width<100)return;int available=list.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;if(list.Columns.Count==2){list.Columns[1].Width=90;list.Columns[0].Width=Math.Max(80,available-90);}else if(list.Columns.Count==4){list.Columns[1].Width=110;list.Columns[2].Width=100;list.Columns[3].Width=168;list.Columns[0].Width=Math.Max(150,available-378);}};
         list.DrawSubItem+=delegate(object s,DrawListViewSubItemEventArgs e) {
-            Color bg=e.Item.Selected?Selection:e.ItemIndex%2==0?Surface:Color.FromArgb(249,249,249);
+            Color bg=e.Item.Selected?Selection:e.ItemIndex%2==0?Surface:Color.FromArgb(30,36,59);
             using(var fill=new SolidBrush(bg))e.Graphics.FillRectangle(fill,e.Bounds);
             if(e.ColumnIndex==0&&e.Item.Selected)using(var fill=new SolidBrush(Accent))e.Graphics.FillRectangle(fill,e.Bounds.X,e.Bounds.Y+7,3,e.Bounds.Height-14);
             int inset=12;var entry=e.Item.Tag as QuarkEntry;
@@ -59,7 +64,7 @@ class SoftButton : Button {
     protected override void OnMouseLeave(EventArgs e){hover=false;down=false;Invalidate();base.OnMouseLeave(e);}
     protected override void OnMouseDown(MouseEventArgs e){down=true;Invalidate();base.OnMouseDown(e);}
     protected override void OnMouseUp(MouseEventArgs e){down=false;Invalidate();base.OnMouseUp(e);}
-    protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(BackColor);Theme.PaintButton(e.Graphics,ClientRectangle,hover,down,Accent,Enabled);PaintContent(e.Graphics);}
+    protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Parent==null?Theme.Background:Parent.BackColor);Theme.PaintButton(e.Graphics,ClientRectangle,hover,down,Accent,Enabled);PaintContent(e.Graphics);if(Focused&&ShowFocusCues)using(var p=Theme.Round(new RectangleF(3,3,Width-7,Height-9),7))using(var pen=new Pen(Theme.Accent,2))e.Graphics.DrawPath(pen,p);}
     protected virtual void PaintContent(Graphics g){TextRenderer.DrawText(g,Text,Font,new Rectangle(8,0,Width-16,Height-2),Enabled?(Accent?Color.White:Theme.Text):Theme.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);}
 
 }
@@ -68,7 +73,11 @@ class BufferedWallpaperList : ListBox {
     public BufferedWallpaperList(){SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);}
 }
 class BufferedDirectoryList : ListView {
-    public BufferedDirectoryList(){DoubleBuffered=true;}
+    [System.Runtime.InteropServices.DllImport("uxtheme.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr handle,string app,string id);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr handle,int msg,IntPtr w,IntPtr l);
+    public BufferedDirectoryList(){DoubleBuffered=true;BackColor=Theme.Surface;ForeColor=Theme.Text;BorderStyle=BorderStyle.None;}
+    protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);SetWindowTheme(Handle,"DarkMode_Explorer",null);var header=SendMessage(Handle,0x101f,IntPtr.Zero,IntPtr.Zero);if(header!=IntPtr.Zero)SetWindowTheme(header,"DarkMode_ItemsView",null);}
+
 }
 
 class SmoothWallpaperList : Control {
@@ -87,7 +96,7 @@ class SmoothWallpaperList : Control {
     public void BeginUpdate(){updates++;}
     public void EndUpdate(){updates=System.Math.Max(0,updates-1);offset=Clamp(offset);target=Clamp(target);Invalidate();}
     RectangleF Thumb {get{float height=System.Math.Max(36,ClientSize.Height*ClientSize.Height/(float)System.Math.Max(ClientSize.Height,Items.Count*ItemHeight));height=System.Math.Min(ClientSize.Height-8,height);return new RectangleF(Width-TrackWidth+4,4+(Maximum==0?0:offset/Maximum*(Height-8-height)),12,height);}}
-    protected override void OnPaint(PaintEventArgs e){if(updates>0)return;e.Graphics.Clear(BackColor);e.Graphics.SetClip(new Rectangle(0,0,System.Math.Max(0,Width-TrackWidth),Height));for(int i=(int)(offset/ItemHeight);i<Items.Count&&i*ItemHeight-offset<Height;i++){var bounds=new Rectangle(0,(int)(i*ItemHeight-offset),Width-TrackWidth,ItemHeight);if(DrawItem!=null)DrawItem(this,new DrawItemEventArgs(e.Graphics,Font,bounds,i,i==selected?DrawItemState.Selected:DrawItemState.None));}e.Graphics.ResetClip();e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;using(var brush=new SolidBrush(Theme.Raised))e.Graphics.FillRectangle(brush,Width-TrackWidth,0,TrackWidth,Height);if(Height>12)using(var path=Theme.Round(Thumb,5))using(var brush=new SolidBrush(Maximum>0?System.Drawing.Color.FromArgb(155,155,155):Theme.Border))e.Graphics.FillPath(brush,path);}
+    protected override void OnPaint(PaintEventArgs e){if(updates>0)return;e.Graphics.Clear(BackColor);e.Graphics.SetClip(new Rectangle(0,0,System.Math.Max(0,Width-TrackWidth),Height));for(int i=(int)(offset/ItemHeight);i<Items.Count&&i*ItemHeight-offset<Height;i++){var bounds=new Rectangle(0,(int)(i*ItemHeight-offset),Width-TrackWidth,ItemHeight);if(DrawItem!=null)DrawItem(this,new DrawItemEventArgs(e.Graphics,Font,bounds,i,i==selected?DrawItemState.Selected:DrawItemState.None));}e.Graphics.ResetClip();e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;using(var brush=new SolidBrush(Theme.Raised))e.Graphics.FillRectangle(brush,Width-TrackWidth,0,TrackWidth,Height);if(Height>12)using(var path=Theme.Round(Thumb,5))using(var brush=new SolidBrush(Maximum>0?System.Drawing.Color.FromArgb(104,113,151):Theme.Border))e.Graphics.FillPath(brush,path);}
     protected override void OnMouseWheel(MouseEventArgs e){target=Clamp(target-e.Delta/120f*88);animation.Start();base.OnMouseWheel(e);}
     protected override void OnMouseDown(MouseEventArgs e){Focus();if(e.X>=Width-TrackWidth&&Maximum>0){animation.Stop();var thumb=Thumb;grab=thumb.Contains(e.Location)?e.Y-thumb.Y:thumb.Height/2;dragging=true;Capture=true;DragThumb(e.Y);}else if(e.X<Width-TrackWidth){SelectedIndex=(int)((e.Y+offset)/ItemHeight);}base.OnMouseDown(e);}
     void DragThumb(int y){float travel=Height-8-Thumb.Height;if(travel>0){offset=target=Clamp((y-grab-4)/travel*Maximum);Invalidate();}}
@@ -102,18 +111,18 @@ class SmoothWallpaperList : Control {
 
 class LibraryTabTrack : Panel {
  public LibraryTabTrack(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
- protected override void OnPaint(PaintEventArgs e){e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var path=Theme.Round(new RectangleF(0,0,Width-1,Height-1),13))using(var fill=new SolidBrush(Color.FromArgb(233,233,233)))e.Graphics.FillPath(fill,path);}
+ protected override void OnPaint(PaintEventArgs e){e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var path=Theme.Round(new RectangleF(0,0,Width-1,Height-1),13))using(var fill=new SolidBrush(Color.FromArgb(24,29,50)))e.Graphics.FillPath(fill,path);}
 }
 class LibraryTabButton : Button {
  public bool Selected;public int Glyph;bool hover,pressed;
- public LibraryTabButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;BackColor=Color.FromArgb(233,233,233);Cursor=Cursors.Hand;AccessibleRole=AccessibleRole.PageTab;}
+ public LibraryTabButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;BackColor=Color.FromArgb(24,29,50);Cursor=Cursors.Hand;AccessibleRole=AccessibleRole.PageTab;}
  protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
  protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
  protected override void OnMouseDown(MouseEventArgs e){pressed=true;Invalidate();base.OnMouseDown(e);}
  protected override void OnMouseUp(MouseEventArgs e){pressed=false;Invalidate();base.OnMouseUp(e);}
  protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;var bounds=new RectangleF(1,1,Width-3,Height-4);
-  if(Selected){using(var shadow=Theme.Round(new RectangleF(1,3,bounds.Width,bounds.Height),10))using(var b=new SolidBrush(Color.FromArgb(211,211,211)))g.FillPath(b,shadow);}
-  if(Selected||hover||pressed)using(var path=Theme.Round(bounds,10)){using(var b=new SolidBrush(pressed?Color.FromArgb(225,225,225):Selected?Theme.Surface:Color.FromArgb(242,242,242)))g.FillPath(b,path);if(Selected)using(var pen=new Pen(Color.FromArgb(220,220,220)))g.DrawPath(pen,path);}
+  if(Selected){using(var shadow=Theme.Round(new RectangleF(1,3,bounds.Width,bounds.Height),10))using(var b=new SolidBrush(Color.FromArgb(13,17,33)))g.FillPath(b,shadow);}
+  if(Selected||hover||pressed)using(var path=Theme.Round(bounds,10)){using(var b=new SolidBrush(pressed?Color.FromArgb(46,51,80):Selected?Theme.Selection:Color.FromArgb(42,49,77)))g.FillPath(b,path);if(Selected)using(var pen=new Pen(Color.FromArgb(121,116,172)))g.DrawPath(pen,path);}
   Color ink=Selected?Theme.Text:Theme.Muted;using(var font=new Font(Font,Selected?FontStyle.Bold:FontStyle.Regular)){int textWidth=TextRenderer.MeasureText(Text,font).Width;float left=(Width-textWidth-28)/2f;float y=(Height-18)/2f;
    using(var pen=new Pen(ink,1.5f)){pen.LineJoin=LineJoin.Round;
     if(Glyph==0){for(int row=0;row<2;row++)for(int col=0;col<2;col++)using(var square=Theme.Round(new RectangleF(left+col*9,y+row*9,6,6),1.4f))g.DrawPath(pen,square);}
@@ -128,7 +137,7 @@ class GearButton : Button {
     public GearButton(){Size=new Size(32,32);Text="";AccessibleName="设置";AccessibleDescription="打开拾景设置";Cursor=Cursors.Hand;FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;BackColor=Theme.Background;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
     protected override void OnMouseEnter(System.EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
     protected override void OnMouseLeave(System.EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
-    protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;float cx=Width/2f,cy=Height/2f;var points=new PointF[32];for(int i=0;i<32;i++){double angle=(i-0.5)*System.Math.PI/16;float radius=(i%4==0||i%4==3)?7:9;points[i]=new PointF(cx+(float)System.Math.Cos(angle)*radius,cy+(float)System.Math.Sin(angle)*radius);}using(var path=new GraphicsPath(FillMode.Alternate)){path.AddPolygon(points);path.AddEllipse(cx-3.2f,cy-3.2f,6.4f,6.4f);using(var brush=new SolidBrush(hover?Theme.Text:Theme.Muted))g.FillPath(brush,path);}}
+    protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.Clear(Parent==null?Theme.Background:Parent.BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;float cx=Width/2f,cy=Height/2f;var points=new PointF[32];for(int i=0;i<32;i++){double angle=(i-0.5)*System.Math.PI/16;float radius=(i%4==0||i%4==3)?7:9;points[i]=new PointF(cx+(float)System.Math.Cos(angle)*radius,cy+(float)System.Math.Sin(angle)*radius);}using(var path=new GraphicsPath(FillMode.Alternate)){path.AddPolygon(points);path.AddEllipse(cx-3.2f,cy-3.2f,6.4f,6.4f);using(var brush=new SolidBrush(hover?Theme.Text:Theme.Muted))g.FillPath(brush,path);}}
 }
 
 // Read-only text retains the native selection, copy menu and horizontal scrolling.
@@ -137,4 +146,54 @@ class SelectableText : TextBox {
  public override string Text {get{return base.Text;}set{if(base.Text==value)return;int start=SelectionStart,length=SelectionLength;base.Text=value;if(Focused)Select(Math.Min(start,TextLength),Math.Min(length,Math.Max(0,TextLength-start)));}}
  protected override void OnLeave(EventArgs e){Select(0,0);base.OnLeave(e);}
  protected override void OnKeyDown(KeyEventArgs e){if(e.Control&&e.KeyCode==Keys.A){SelectAll();e.SuppressKeyPress=true;return;}base.OnKeyDown(e);}
+}
+
+// Static painted scenery: no animation loop, blur capture, or background GPU surface.
+public class StarForm : Form {
+ [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
+ public StarForm(){DoubleBuffered=true;BackColor=Theme.Background;ForeColor=Theme.Text;Font=new Font("Microsoft YaHei UI",10);SetStyle(ControlStyles.ResizeRedraw,true);}
+ protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(TopLevel)try{int dark=1;DwmSetWindowAttribute(Handle,20,ref dark,4);int color=ColorTranslator.ToWin32(Theme.Background);DwmSetWindowAttribute(Handle,35,ref color,4);}catch{}}
+ protected override void OnLoad(EventArgs e){ThemeTree(this);base.OnLoad(e);}
+ static void ThemeTree(Control root){foreach(Control c in root.Controls){if(c is Form)continue;
+   if(c is TextBoxBase||c is ListBox||c is NumericUpDown||c is ComboBox){c.BackColor=c is SelectableText?root.BackColor:Theme.Raised;c.ForeColor=c is SelectableText?Theme.Muted:Theme.Text;Theme.DarkChrome(c);var edit=c as TextBoxBase;if(edit!=null)edit.BorderStyle=BorderStyle.None;}
+   else if(c is Label||c is CheckBox){if(c.ForeColor==SystemColors.ControlText)c.ForeColor=Theme.Text;c.BackColor=root.BackColor;}
+   else if(c is Panel&&!(c is GlassPanel)&&!(c is LibraryTabTrack)&&c.BackColor!=Theme.Surface&&c.BackColor!=Theme.Raised)c.BackColor=root.BackColor;
+   ThemeTree(c);
+  }}
+ protected override void OnPaintBackground(PaintEventArgs e){e.Graphics.Clear(Theme.Background);}
+
+}
+class GlassPanel : Panel {
+ public GlassPanel(){DoubleBuffered=true;BackColor=Theme.Surface;Padding=new Padding(16);SetStyle(ControlStyles.ResizeRedraw,true);}
+ protected override void OnPaintBackground(PaintEventArgs e){e.Graphics.Clear(Parent==null?Theme.Background:Parent.BackColor);if(Width<2||Height<2)return;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var path=Theme.Round(new RectangleF(0,0,Width-1,Height-1),16)){using(var fill=new SolidBrush(Theme.Surface))e.Graphics.FillPath(fill,path);using(var pen=new Pen(Theme.Border))e.Graphics.DrawPath(pen,path);}}
+}
+class StarToggle : CheckBox {
+ bool hover;
+ public StarToggle(){BackColor=Theme.Background;AutoSize=false;Size=new Size(400,36);Cursor=Cursors.Hand;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
+ public override Size GetPreferredSize(Size proposedSize){return new Size(TextRenderer.MeasureText(Text,Font).Width+66,36);}
+ protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
+ protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+ protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Parent==null?Theme.Background:Parent.BackColor);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var p=Theme.Round(new RectangleF(1,8,38,20),10)){using(var b=new SolidBrush(Checked?Theme.Selection:Theme.Raised))e.Graphics.FillPath(b,p);using(var pen=new Pen(Checked?Theme.Accent:Theme.Border))e.Graphics.DrawPath(pen,p);}using(var b=new SolidBrush(Checked?Theme.Accent:Theme.Muted))e.Graphics.FillEllipse(b,Checked?23:5,12,12,12);TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(52,0,Width-52,Height),Enabled?Theme.Text:Theme.Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);if(Focused||hover)using(var pen=new Pen(Theme.Accent))e.Graphics.DrawLine(pen,52,Height-3,Math.Min(Width-4,80),Height-3);}
+}
+// Match mpv --panscan=1: fill the primary screen, preserving aspect, centered.
+static class WallpaperFraming {
+ public static float ScreenAspect {get{var b=Screen.PrimaryScreen.Bounds;return b.Width/(float)Math.Max(1,b.Height);}}
+ public static RectangleF CenterCrop(Size source,float aspect){float w=source.Width,h=source.Height;if(w/h>aspect)w=h*aspect;else h=w/aspect;return new RectangleF((source.Width-w)/2,(source.Height-h)/2,w,h);}
+ public static void Draw(Graphics g,Image image,RectangleF destination){if(destination.Width<=0||destination.Height<=0)return;g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.PixelOffsetMode=PixelOffsetMode.HighQuality;using(var attributes=new System.Drawing.Imaging.ImageAttributes()){attributes.SetWrapMode(WrapMode.TileFlipXY);var source=CenterCrop(image.Size,ScreenAspect);g.DrawImage(image,Rectangle.Round(destination),source.X,source.Y,source.Width,source.Height,GraphicsUnit.Pixel,attributes);}}
+ public static Bitmap Thumbnail(Image image,int width){int height=Math.Max(1,(int)Math.Round(width/ScreenAspect));var result=new Bitmap(width,height);using(var g=Graphics.FromImage(result))Draw(g,image,new Rectangle(0,0,width,height));return result;}
+}
+class CoverPicture : PictureBox {
+ public CoverPicture(){SizeMode=PictureBoxSizeMode.Normal;BackColor=Theme.Surface;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
+ protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Parent==null?Theme.Surface:Parent.BackColor);if(Image==null){base.OnPaint(e);return;}float aspect=WallpaperFraming.ScreenAspect,w=Width,h=w/aspect;if(h>Height){h=Height;w=h*aspect;}var destination=new RectangleF((Width-w)/2,(Height-h)/2,w,h);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;var saved=e.Graphics.Save();using(var clip=Theme.Round(destination,10)){e.Graphics.SetClip(clip);WallpaperFraming.Draw(e.Graphics,Image,destination);}e.Graphics.Restore(saved);}
+}
+
+class StarBanner : Panel {
+ public StarBanner(){DoubleBuffered=true;BackColor=Theme.Background;SetStyle(ControlStyles.ResizeRedraw,true);}
+ protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;float x=Math.Max(20,Width-340),y=Height/2f;using(var pen=new Pen(Color.FromArgb(55,164,174,230)))g.DrawLines(pen,new[]{new PointF(x,y+9),new PointF(x+64,y-12),new PointF(x+140,y+13),new PointF(x+216,y-8),new PointF(x+292,y+5)});for(int i=0;i<5;i++){float px=x+new[]{0,64,140,216,292}[i],py=y+new[]{9,-12,13,-8,5}[i];using(var brush=new SolidBrush(Color.FromArgb(24,180,170,245)))g.FillEllipse(brush,px-7,py-7,14,14);using(var brush=new SolidBrush(Theme.Accent))g.FillEllipse(brush,px-1.5f,py-1.5f,3,3);}using(var pen=new Pen(Color.FromArgb(120,180,202,241))) {g.DrawLine(pen,x+140,y+8,x+140,y+18);g.DrawLine(pen,x+135,y+13,x+145,y+13);}}
+}
+
+class DarkFlowPanel : FlowLayoutPanel {
+ [System.Runtime.InteropServices.DllImport("uxtheme.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr handle,string app,string id);
+ public DarkFlowPanel(){DoubleBuffered=true;BackColor=Theme.Background;}
+ protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);SetWindowTheme(Handle,"DarkMode_Explorer",null);}
 }
