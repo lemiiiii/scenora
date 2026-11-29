@@ -246,5 +246,6 @@ public static class QuarkSources {
  public static string FileId(string key,string share){ValidateShare(share);string prefix="quark:"+share+":";string fid=key??"";if(fid.StartsWith(prefix,StringComparison.Ordinal))fid=fid.Substring(prefix.Length);else if(share!=DefaultShare)throw new IOException("文件编号与分享来源不匹配。");if(fid.Length==0||fid.Length>64||fid.Any(c=>!Uri.IsHexDigit(c)))throw new IOException("文件编号无效。");return fid;}
  public static string SourceKey(string share,string fid){ValidateShare(share);return share==DefaultShare?fid:"quark:"+share+":"+fid;}
  public static string Url(string share,string folder){ValidateShare(share);return "https://pan.quark.cn/s/"+share+"#/list/share/"+folder;}
- public static List<QuarkEntry> Visible(string share,string folder,IEnumerable<QuarkEntry> entries){if(share!=NewShare)return entries.ToList();return entries.Where(e=>!HiddenFolders.Contains(e.fid)&&(folder!=NewRoot||(e.dir&&VisibleRoots.Contains(e.fid)))).ToList();}
+ public static bool HiddenLegacyPackage(QuarkEntry entry){string name=entry.file_name??"";return !entry.dir&&Path.GetExtension(name).Equals(".zip",StringComparison.OrdinalIgnoreCase)&&(name.Contains("最强互动壁纸")||name.Contains("平板与手机版本解压安装即可"));}
+ public static List<QuarkEntry> Visible(string share,string folder,IEnumerable<QuarkEntry> entries){if(share!=NewShare)return entries.Where(e=>share!=DefaultShare||!HiddenLegacyPackage(e)).ToList();return entries.Where(e=>!HiddenFolders.Contains(e.fid)&&(folder!=NewRoot||(e.dir&&VisibleRoots.Contains(e.fid)))).ToList();}
 }
