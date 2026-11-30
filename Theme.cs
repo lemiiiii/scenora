@@ -9,7 +9,7 @@ static class Theme {
     public static void DarkChrome(Control control){if(control.IsHandleCreated)SetWindowTheme(control.Handle,"Explorer",null);else control.HandleCreated+=delegate{SetWindowTheme(control.Handle,"Explorer",null);};}
     public static Control InputCard(Control input,string title){var card=new GlassPanel{Dock=DockStyle.Fill,Padding=new Padding(12),Margin=new Padding(0,0,0,12)};input.Dock=DockStyle.Fill;input.BackColor=Surface;input.ForeColor=Text;var box=input as TextBoxBase;if(box!=null)box.BorderStyle=BorderStyle.None;var list=input as ListBox;if(list!=null)list.BorderStyle=BorderStyle.None;card.Controls.Add(new ScrollFrame(input));card.Controls.Add(new Label{Text=title,Dock=DockStyle.Top,Height=30,ForeColor=Muted});return card;}
 
-    public static readonly Color Background=Color.FromArgb(247,249,248), Surface=Color.FromArgb(252,253,252), Raised=Color.FromArgb(235,242,241), Border=Color.FromArgb(190,208,214), Text=Color.FromArgb(74,90,106), Muted=Color.FromArgb(86,104,117), Accent=Color.FromArgb(168,216,234), Secondary=Color.FromArgb(191,227,208), Star=Color.FromArgb(242,226,176), Selection=Color.FromArgb(222,239,233);
+    public static readonly Color Background=Color.FromArgb(168,216,234), Surface=Color.FromArgb(252,253,252), Raised=Color.FromArgb(235,242,241), Border=Color.FromArgb(190,208,214), Text=Color.FromArgb(74,90,106), Muted=Color.FromArgb(74,90,106), Accent=Color.FromArgb(247,249,248), Secondary=Color.FromArgb(191,227,208), Star=Color.FromArgb(242,226,176), Selection=Color.FromArgb(222,239,233);
     public static GraphicsPath Round(RectangleF r,float radius) {
         var p=new GraphicsPath();float d=radius*2;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;
     }
@@ -19,8 +19,8 @@ static class Theme {
         using(var shadow=Round(new RectangleF(1,3,rect.Width,rect.Height),9))using(var b=new SolidBrush(Color.FromArgb(222,232,232)))g.FillPath(b,shadow);
         using(var path=Round(rect,9)) {
             Color top=accent?Accent:hover?Color.FromArgb(228,243,236):Color.FromArgb(249,252,251);
-            Color bottom=accent?Color.FromArgb(184,224,238):Color.FromArgb(232,242,239);
-            if(down){top=accent?Color.FromArgb(168,216,234):Color.FromArgb(219,237,229);bottom=top;} if(!enabled){top=Surface;bottom=Surface;}
+            Color bottom=accent?Color.FromArgb(238,244,241):Color.FromArgb(232,242,239);
+            if(down){top=accent?Color.FromArgb(228,238,234):Color.FromArgb(219,237,229);bottom=top;} if(!enabled){top=Surface;bottom=Surface;}
             using(var fill=new LinearGradientBrush(rect,top,bottom,90))g.FillPath(fill,path);
             using(var stroke=new Pen(accent?Accent:Border))g.DrawPath(stroke,path);
         }
@@ -261,7 +261,7 @@ class ScrollFrame : Panel {
 class AuroraLayout : TableLayoutPanel {
  public AuroraLayout(){DoubleBuffered=true;BackColor=Theme.Background;SetStyle(ControlStyles.ResizeRedraw,true);}
  protected override void OnPaintBackground(PaintEventArgs e){base.OnPaintBackground(e);if(Width<720||Height<70)return;var g=e.Graphics;var saved=g.Save();g.SmoothingMode=SmoothingMode.AntiAlias;
- var area=new RectangleF(Width*.58f,Math.Max(8,Height-195),Width*.38f,100);g.SetClip(area);
+ var area=new RectangleF(Width*.66f,Math.Max(8,Height-195),Width*.30f,100);g.SetClip(area);
  // Overlapping radial glows fade to zero at every edge; no stroked tube or hard endpoints.
  var clouds=new[]{new RectangleF(area.X+12,area.Y+12,area.Width*.68f,70),new RectangleF(area.X+area.Width*.32f,area.Y+26,area.Width*.62f,62),new RectangleF(area.X+area.Width*.25f,area.Y+6,area.Width*.44f,76)};
  for(int i=0;i<clouds.Length;i++)using(var cloud=new GraphicsPath()){cloud.AddEllipse(clouds[i]);using(var glow=new PathGradientBrush(cloud)){var tint=i==1?Theme.Accent:Theme.Secondary;glow.CenterColor=Color.FromArgb(i==0?90:60,tint);glow.SurroundColors=new[]{Color.FromArgb(0,tint)};g.FillPath(glow,cloud);}}

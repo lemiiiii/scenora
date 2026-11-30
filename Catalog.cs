@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 
 public class WallpaperEntry {
     public string Id="", Title="", FileName="", SourceName="", SourceKey="", SourceUrl="", SourceDate="", AddedUtc="";
-    public bool Favorite;
+    public bool Favorite, Disliked;
     public long Bytes;
 }
 public class WallpaperCatalog {
@@ -56,10 +56,12 @@ public class CatalogStore {
     public bool Cached(WallpaperEntry entry) { return File.Exists(LocalPath(entry)); }
     public List<WallpaperEntry> AddSharedFavorites(IEnumerable<WallpaperEntry> entries) {
         var validated=entries.Select(e=>FavoriteShareCode.Validate(FavoriteShareCode.FromEntry(e))).ToList();
-        return Locked(delegate {var catalog=ReadUnlocked();var result=new List<WallpaperEntry>();foreach(var incoming in validated){var existing=catalog.Entries.FirstOrDefault(e=>e.Id==incoming.Id)??catalog.Entries.FirstOrDefault(e=>e.SourceKey==incoming.SourceKey);if(existing==null){existing=incoming;catalog.Entries.Add(existing);}else if(string.IsNullOrEmpty(existing.SourceKey)){existing.SourceKey=incoming.SourceKey;existing.SourceUrl=incoming.SourceUrl;}existing.Favorite=true;if(!result.Any(e=>e.Id==existing.Id))result.Add(existing);}Save(catalog);return result;});
+        return Locked(delegate {var catalog=ReadUnlocked();var result=new List<WallpaperEntry>();foreach(var incoming in validated){var existing=catalog.Entries.FirstOrDefault(e=>e.Id==incoming.Id)??catalog.Entries.FirstOrDefault(e=>e.SourceKey==incoming.SourceKey);if(existing==null){existing=incoming;catalog.Entries.Add(existing);}else if(string.IsNullOrEmpty(existing.SourceKey)){existing.SourceKey=incoming.SourceKey;existing.SourceUrl=incoming.SourceUrl;}existing.Favorite=true;existing.Disliked=false;if(!result.Any(e=>e.Id==existing.Id))result.Add(existing);}Save(catalog);return result;});
     }
-    public void SetFavorite(string id,bool favorite){Locked(delegate {var c=ReadUnlocked();var entry=c.Entries.Single(e=>e.Id==id);if(entry.Favorite!=favorite){entry.Favorite=favorite;Save(c);}return true;});}
-    public void ToggleFavorite(string id) { Locked(delegate { var c=ReadUnlocked(); var e=c.Entries.Single(x=>x.Id==id); e.Favorite=!e.Favorite; Save(c); return true; }); }
+    public void SetFavorite(string id,bool favorite){Locked(delegate {var c=ReadUnlocked();var entry=c.Entries.Single(e=>e.Id==id);if(entry.Favorite!=favorite||favorite&&entry.Disliked){entry.Favorite=favorite;if(favorite)entry.Disliked=false;Save(c);}return true;});}
+    public void ToggleFavorite(string id) { Locked(delegate { var c=ReadUnlocked(); var e=c.Entries.Single(x=>x.Id==id); e.Favorite=!e.Favorite;if(e.Favorite)e.Disliked=false; Save(c); return true; }); }
+    public void ToggleDisliked(string id){Locked(delegate{var c=ReadUnlocked();var e=c.Entries.Single(x=>x.Id==id);e.Disliked=!e.Disliked;if(e.Disliked)e.Favorite=false;Save(c);return true;});}
+    public static bool IsDisliked(WallpaperCatalog c,WallpaperEntry incoming){return c.Entries.Any(e=>e.Disliked&&(e.Id==incoming.Id||!string.IsNullOrEmpty(incoming.SourceKey)&&e.SourceKey==incoming.SourceKey));}
     void ReleaseIfPlaying(string path) {
         string active=System.IO.Path.Combine(Root,"active.json");
         if(!File.Exists(active))return;
@@ -124,7 +126,7 @@ public class CatalogStore {
         return Locked(delegate {
             if(incoming.Count!=5||incoming.Select(e=>e.Id).Distinct().Count()!=5)throw new IOException("需要五个不同的新壁纸，旧壁纸未删除。");
             var c=ReadUnlocked();
-            foreach(var e in incoming){if(!IsWallpaperPath(e.FileName))throw new IOException("随机更新仅支持图片、视频和 MPKG。");if(c.Entries.Any(x=>x.Id==e.Id&&Cached(x)))throw new IOException("文件已存在于图库，请重新抽选；旧壁纸未删除。");string path=Path.Combine(staging,Path.GetFileName(LocalPath(e)));if(!File.Exists(path)||new FileInfo(path).Length!=e.Bytes||HashFile(path)!=e.Id)throw new IOException("原文件校验失败，旧壁纸未删除。");}
+            foreach(var e in incoming){if(IsDisliked(c,e))throw new IOException("随机结果包含已标记不喜欢的壁纸，请重新抽选；旧壁纸未删除。");if(!IsWallpaperPath(e.FileName))throw new IOException("随机更新仅支持图片、视频和 MPKG。");if(c.Entries.Any(x=>x.Id==e.Id&&Cached(x)))throw new IOException("文件已存在于图库，请重新抽选；旧壁纸未删除。");string path=Path.Combine(staging,Path.GetFileName(LocalPath(e)));if(!File.Exists(path)||new FileInfo(path).Length!=e.Bytes||HashFile(path)!=e.Id)throw new IOException("原文件校验失败，旧壁纸未删除。");}
             var old=c.Entries.Where(Cached).OrderBy(e=>e.Favorite).ThenBy(e=>e.AddedUtc,StringComparer.Ordinal).Take(5).ToList();
             var moved=new List<string>();
             try{

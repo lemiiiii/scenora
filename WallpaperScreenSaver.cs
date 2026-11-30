@@ -6,7 +6,7 @@ sealed class WallpaperScreenSaver : Form {
  [DllImport("user32.dll")]static extern bool GetLastInputInfo(ref InputInfo info);
  public static uint InputStamp(){var info=new InputInfo{Size=8};return GetLastInputInfo(ref info)?info.Time:unchecked((uint)Environment.TickCount);}
  public static uint IdleMilliseconds {get{return unchecked((uint)Environment.TickCount-InputStamp());}}
- public static string[] Candidates(CatalogStore store,string desktop){return store.Read().Entries.Where(store.Cached).Select(store.LocalPath).Where(p=>!string.Equals(p,desktop,StringComparison.OrdinalIgnoreCase)).ToArray();}
+ public static string[] Candidates(CatalogStore store,string desktop){return store.Read().Entries.Where(e=>!e.Disliked&&store.Cached(e)).Select(store.LocalPath).Where(p=>!string.Equals(p,desktop,StringComparison.OrdinalIgnoreCase)).ToArray();}
  readonly string path;readonly Timer input=new Timer{Interval=150};readonly RendererLifetime lifetime=new RendererLifetime();
  Process video;SceneSurface scene;uint stamp;bool hiddenCursor;readonly Stopwatch grace=Stopwatch.StartNew();
  public WallpaperScreenSaver(string file){path=file;Text="拾景屏保";BackColor=Color.Black;FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;Bounds=Screen.PrimaryScreen.Bounds;KeyPreview=true;

@@ -2,6 +2,7 @@
 
 public sealed class RandomCandidate {public QuarkEntry Entry;public string Share,Folder;public string Key{get{return QuarkSources.SourceKey(Share,Entry.fid);}}}
 public static class RandomSelection {
+ public static string[] ExcludedSources(WallpaperCatalog catalog){return catalog.SeenKeys.Concat(catalog.Entries.Select(e=>e.SourceKey)).Where(k=>!string.IsNullOrEmpty(k)).Distinct().ToArray();}
  public static bool CanConfirm(RandomCandidate[] choices,int pending){return pending==0&&choices!=null&&choices.Length==5&&choices.All(c=>c!=null&&c.Entry!=null&&Eligible(c.Entry))&&choices.Select(c=>c.Key).Distinct().Count()==5;}
  public static bool Eligible(QuarkEntry e){return !e.dir&&(e.IsImage||e.IsVideo||e.IsPackage);}
  public static async Task<Bitmap> LoadPreviewAsync(QuarkDirectoryClient client,CatalogStore store,RandomCandidate choice,CancellationToken token){
@@ -141,7 +142,8 @@ sealed class RandomWallpapersForm : StarForm {
  async Task Reroll(int slot){previews++;choices[slot]=null;var previous=pictures[slot].Image;pictures[slot].Image=null;if(previous!=null)previous.Dispose();rescan.Enabled=false;ready[slot]=false;confirm.Enabled=false;rerolls[slot].Enabled=false;
   try{
     names[slot].Text="正在随机抽取……";
-    var catalog=store.Read();var excluded=catalog.SeenKeys.Concat(catalog.Entries.Select(e=>e.SourceKey)).ToArray();
+    var catalog=store.Read();// Catalog entries survive cache deletion: disliked sources remain excluded even after clearing recent draws.
+    var excluded=RandomSelection.ExcludedSources(catalog);
     var selected=await sampler.DrawAsync(slot,excluded,cancel.Token,s=>{if(!IsDisposed)names[slot].Text=s;});if(IsDisposed)return;choices[slot]=selected;
    names[slot].Text=choices[slot].Entry.file_name;
    using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel.Token))using(var client=new QuarkDirectoryClient(share)){timeout.CancelAfter(45000);var art=await RandomSelection.LoadPreviewAsync(client,store,choices[slot],timeout.Token);if(IsDisposed){if(art!=null)art.Dispose();return;}pictures[slot].Image=art;ready[slot]=art!=null;if(art==null)names[slot].Text+="\n封面暂不可用 · 仍可下载";}

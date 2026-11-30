@@ -229,6 +229,7 @@ class MainForm : StarForm {
     WallpaperEntry[] visibleEntries = new WallpaperEntry[0];
     readonly Forms.CheckBox favoritesOnly = new StarToggle();
     readonly HeartButton favoriteButton = new HeartButton();
+    readonly HeartButton dislikeButton = new HeartButton {Negative=true};
     readonly Icon appIcon = new Icon(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Shijing.ico"));
     DateTime catalogStamp = DateTime.MinValue;
     bool externalResume;
@@ -295,7 +296,7 @@ class MainForm : StarForm {
         var buttons=new Forms.FlowLayoutPanel { BackColor=Color.Transparent, Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,16,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
         buttons.Controls.Add(Button("下一张",delegate { Next(); }));
         buttons.Controls.Add(Button("刷新列表",delegate { ScanLocalFiles(); }));
-        buttons.Controls.Add(favoriteButton);
+        buttons.Controls.Add(favoriteButton);buttons.Controls.Add(dislikeButton);
         buttons.Controls.Add(Button("喜欢列表",delegate {using(var favorites=new FavoritesForm(catalog,appIcon,delegate(WallpaperEntry entry){if(catalog.Cached(entry))Play(catalog.LocalPath(entry));else SetStatus("壁纸已清理，请在喜欢列表中点击重新下载。");}))favorites.ShowDialog(this);}));
         buttons.Controls.Add(Button("删除壁纸",delegate { DeleteSelected(); }));
         layout.Controls.Add(buttons,0,3);
@@ -331,6 +332,7 @@ class MainForm : StarForm {
         favoritesOnly.Text="只看喜欢"; favoritesOnly.AutoSize=true; favoritesOnly.CheckedChanged+=delegate { Safe(LoadFiles); };
         favoritesOnly.FlatStyle=Forms.FlatStyle.Flat;favoritesOnly.ForeColor=Theme.Text;favoritesOnly.Margin=new Forms.Padding(0,8,0,12);
         favoriteButton.Click+=delegate { Safe(ToggleFavorite); };
+        dislikeButton.Click+=delegate{Safe(delegate{if(list.SelectedIndex<0)return;var entry=visibleEntries[list.SelectedIndex];catalog.ToggleDisliked(entry.Id);LoadFiles();SetStatus(catalog.Read().Entries.Single(e=>e.Id==entry.Id).Disliked?"已标记不喜欢：后续随机抽选将排除此壁纸，再次点击可取消。":"已取消不喜欢。之前的抽选历史仍会保留。");});};
         favoriteBar.Controls.AddRange(new Forms.Control[]{Button("每日更新目录",delegate { OpenDailyDirectory(); }),Button("探索",delegate {if(explorerWindow==null||explorerWindow.IsDisposed){explorerWindow=new ExplorerForm(appIcon);explorerWindow.Show(this);}else{explorerWindow.Show();explorerWindow.WindowState=Forms.FormWindowState.Normal;explorerWindow.Activate();}}),Button("查看来源目录",OpenSource),Button("打开 E 盘图库",delegate { Process.Start(catalog.Root); })});
         layout.Controls.Add(favoriteBar,0,4);
         status.Dock=Forms.DockStyle.Fill; status.ForeColor=Theme.Muted; status.Text="原文件播放 · 本地数量不限 · 每日更新五份"; var footer=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,RowCount=2,ColumnCount=1};footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,24));footer.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));footer.Controls.Add(status,0,0);downloadStatus.Dock=Forms.DockStyle.Fill;downloadStatus.ForeColor=Theme.Muted;footer.Controls.Add(downloadStatus,0,1);layout.Controls.Add(footer,0,5);
@@ -399,6 +401,7 @@ class MainForm : StarForm {
     void UpdateHeart() {
         bool valid=list.SelectedIndex>=0&&list.SelectedIndex<visibleEntries.Length;
         favoriteButton.Enabled=valid;favoriteButton.Liked=valid&&visibleEntries[list.SelectedIndex].Favorite;
+        dislikeButton.Enabled=valid;dislikeButton.Liked=valid&&visibleEntries[list.SelectedIndex].Disliked;
     }
     void Safe(Action action) { try { action(); } catch(Exception e) { SetStatus("操作失败："+e.Message); Log("ERROR "+e); } }
     void Log(string text) { try { string path=Path.Combine(root,"data",testing?"self-test.log":"player.log"); if(File.Exists(path)&&new FileInfo(path).Length>2097152)File.WriteAllText(path,""); File.AppendAllText(path,DateTime.Now.ToString("s")+" "+text+Environment.NewLine); } catch {} }
@@ -495,7 +498,7 @@ class MainForm : StarForm {
         if(files.Length==0)return;
         int i=Array.IndexOf(files,current);
         int n=(i+1)%files.Length;
-        if(prefs.Random && files.Length>1) { do { n=rng.Next(files.Length); } while(n==i); }
+        if(prefs.Random){var candidates=catalog.Read().Entries.Where(e=>!e.Disliked&&catalog.Cached(e)&&files.Contains(catalog.LocalPath(e))).Select(catalog.LocalPath).ToArray();if(candidates.Length==0){SetStatus("没有可随机播放的壁纸，请取消部分不喜欢标记。");return;}var alternatives=candidates.Where(p=>p!=current).ToArray();Play(alternatives.Length>0?alternatives[rng.Next(alternatives.Length)]:candidates[0]);return;}
         Play(files[n]);
     }
     void Stop() { timer.Stop(); if(player!=null) { player.Dispose(); player=null; } paused=false; catalog.WriteJson(Path.Combine(catalog.Root,"active.json"),new {pid=Process.GetCurrentProcess().Id,path=""}); SetStatus("已停止动态壁纸，原桌面已恢复。"); Log("STOP"); }

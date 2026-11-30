@@ -16,7 +16,7 @@ public sealed class LockScreenWallpaper : IDisposable {
   try{
    var entries=await Task.Run(()=>store.Read().Entries,stop.Token);stop.Token.ThrowIfCancellationRequested();
    var existing=entries.FirstOrDefault(e=>e.Id==record.Id);if(existing!=null&&Eligible(store,existing,current)&&File.Exists(record.File)){Status="锁屏："+record.Title+" · 与桌面不同";return;}
-   var choices=entries.Where(e=>Eligible(store,e,current)).ToArray();if(choices.Length==0){Status="锁屏需要另一张本地图片、视频或有预览的场景";return;}var alternatives=choices.Where(e=>e.Id!=avoidId).ToArray();if(alternatives.Length>0)choices=alternatives;var selected=choices[random.Next(choices.Length)];
+   var choices=entries.Where(e=>!e.Disliked&&Eligible(store,e,current)).ToArray();if(choices.Length==0){Status="锁屏需要另一张本地图片、视频或有预览的场景";return;}var alternatives=choices.Where(e=>e.Id!=avoidId).ToArray();if(alternatives.Length>0)choices=alternatives;var selected=choices[random.Next(choices.Length)];
    Status="正在生成锁屏原画："+selected.Title;var size=System.Windows.Forms.Screen.PrimaryScreen.Bounds.Size;
    output=await Task.Run(()=>CreateImage(store,selected,Folder,size,stop.Token),stop.Token);
    if(!Enabled||stop.IsCancellationRequested||string.Equals(store.LocalPath(selected),desktop(),StringComparison.OrdinalIgnoreCase)){checkedDesktop=null;return;}
