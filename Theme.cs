@@ -11,9 +11,9 @@ static class Theme {
 
     public static readonly Color Background=Color.FromArgb(221,239,247), Surface=Color.FromArgb(252,253,252), Raised=Color.FromArgb(235,242,241), Border=Color.FromArgb(190,208,214), Text=Color.FromArgb(74,90,106), Muted=Color.FromArgb(74,90,106), Accent=Color.FromArgb(247,249,248), Secondary=Color.FromArgb(191,227,208), Star=Color.FromArgb(242,226,176), Selection=Color.FromArgb(222,239,233);
     public static AuroraLayout MainBackdrop(Control c){for(var p=c;p!=null;p=p.Parent)if(p is AuroraLayout)return (AuroraLayout)p;return null;}
-    static int BackdropY(Control c,Control root){int y=0;for(var p=c;p!=null&&p!=root;p=p.Parent)y+=p.Top;return y;}
-    public static Color BackdropColor(Control c){var root=MainBackdrop(c);if(root==null)return c.Parent==null?Background:c.Parent.BackColor.A==0?Background:c.Parent.BackColor;float t=Math.Max(0,Math.Min(1,BackdropY(c,root)/(float)Math.Max(1,root.Height)));return Color.FromArgb((int)(Background.R+(Accent.R-Background.R)*t),(int)(Background.G+(Accent.G-Background.G)*t),(int)(Background.B+(Accent.B-Background.B)*t));}
-    public static void PaintBackdrop(Graphics g,Control c){var root=MainBackdrop(c);if(root==null){g.Clear(c.Parent==null?Background:c.Parent.BackColor.A==0?Background:c.Parent.BackColor);return;}var area=new Rectangle(0,-BackdropY(c,root),Math.Max(1,root.Width),Math.Max(1,root.Height));using(var brush=new LinearGradientBrush(area,Background,Accent,90f))g.FillRectangle(brush,c.ClientRectangle);}
+    static Point BackdropOffset(Control c,Control root){int x=0,y=0;for(var p=c;p!=null&&p!=root;p=p.Parent){x+=p.Left;y+=p.Top;}return new Point(x,y);}
+    public static Color BackdropColor(Control c){var root=MainBackdrop(c);if(root==null)return c.Parent==null?Background:c.Parent.BackColor.A==0?Background:c.Parent.BackColor;return root.SampleBackdrop(BackdropOffset(c,root));}
+    public static void PaintBackdrop(Graphics g,Control c){var root=MainBackdrop(c);if(root==null){g.Clear(c.Parent==null?Background:c.Parent.BackColor.A==0?Background:c.Parent.BackColor);return;}root.DrawBackdrop(g,c.ClientRectangle,BackdropOffset(c,root));}
     public static GraphicsPath Round(RectangleF r,float radius) {
         var p=new GraphicsPath();float d=radius*2;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;
     }
@@ -100,7 +100,7 @@ class SmoothWallpaperList : Control {
     public void BeginUpdate(){updates++;}
     public void EndUpdate(){updates=System.Math.Max(0,updates-1);offset=Clamp(offset);target=Clamp(target);Invalidate();}
     RectangleF Thumb {get{var r=ScrollVisual.Thumb(Height,(int)Maximum,Height,(int)offset);r.X+=Width-TrackWidth;return r;}}
-    protected override void OnPaint(PaintEventArgs e){if(updates>0)return;e.Graphics.Clear(BackColor);e.Graphics.SetClip(new Rectangle(0,0,System.Math.Max(0,Width-TrackWidth),Height));for(int i=(int)(offset/ItemHeight);i<Items.Count&&i*ItemHeight-offset<Height;i++){var bounds=new Rectangle(0,(int)(i*ItemHeight-offset),Width-TrackWidth,ItemHeight);if(DrawItem!=null)DrawItem(this,new DrawItemEventArgs(e.Graphics,Font,bounds,i,i==selected?DrawItemState.Selected:DrawItemState.None));}e.Graphics.ResetClip();ScrollVisual.Paint(e.Graphics,new Rectangle(Width-TrackWidth,0,TrackWidth,Height),Thumb,Maximum>0,false);}
+    protected override void OnPaint(PaintEventArgs e){if(updates>0)return;if(Theme.MainBackdrop(this)!=null)Theme.PaintBackdrop(e.Graphics,this);else e.Graphics.Clear(BackColor);e.Graphics.SetClip(new Rectangle(0,0,System.Math.Max(0,Width-TrackWidth),Height));for(int i=(int)(offset/ItemHeight);i<Items.Count&&i*ItemHeight-offset<Height;i++){var bounds=new Rectangle(0,(int)(i*ItemHeight-offset),Width-TrackWidth,ItemHeight);if(DrawItem!=null)DrawItem(this,new DrawItemEventArgs(e.Graphics,Font,bounds,i,i==selected?DrawItemState.Selected:DrawItemState.None));}e.Graphics.ResetClip();ScrollVisual.Paint(e.Graphics,new Rectangle(Width-TrackWidth,0,TrackWidth,Height),Thumb,Maximum>0,false);}
     protected override void OnMouseWheel(MouseEventArgs e){target=Clamp(target-e.Delta/120f*88);animation.Start();base.OnMouseWheel(e);}
     protected override void OnMouseDown(MouseEventArgs e){Focus();if(e.X>=Width-TrackWidth&&Maximum>0){animation.Stop();var thumb=Thumb;grab=thumb.Contains(e.Location)?e.Y-thumb.Y:thumb.Height/2;dragging=true;Capture=true;DragThumb(e.Y);}else if(e.X<Width-TrackWidth){SelectedIndex=(int)((e.Y+offset)/ItemHeight);}base.OnMouseDown(e);}
     void DragThumb(int y){float travel=Height-8-Thumb.Height;if(travel>0){offset=target=Clamp((y-grab-4)/travel*Maximum);Invalidate();}}
@@ -180,8 +180,9 @@ public class StarForm : Form {
 
 }
 class GlassPanel : Panel {
+ public bool ClearSurface;
  public GlassPanel(){DoubleBuffered=true;BackColor=Theme.Surface;Padding=new Padding(16);SetStyle(ControlStyles.ResizeRedraw,true);}
- protected override void OnPaintBackground(PaintEventArgs e){Theme.PaintBackdrop(e.Graphics,this);if(Width<2||Height<2)return;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var path=Theme.Round(new RectangleF(0,0,Width-1,Height-1),16)){using(var fill=new SolidBrush(Theme.Surface))e.Graphics.FillPath(fill,path);using(var pen=new Pen(Theme.Border))e.Graphics.DrawPath(pen,path);}}
+ protected override void OnPaintBackground(PaintEventArgs e){Theme.PaintBackdrop(e.Graphics,this);if(Width<2||Height<2)return;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var path=Theme.Round(new RectangleF(0,0,Width-1,Height-1),16)){if(!ClearSurface)using(var fill=new SolidBrush(Theme.Surface))e.Graphics.FillPath(fill,path);using(var pen=new Pen(Color.FromArgb(ClearSurface?100:255,Theme.Border)))e.Graphics.DrawPath(pen,path);}}
 }
 class StarToggle : CheckBox {
  bool hover;
@@ -200,7 +201,7 @@ static class WallpaperFraming {
 }
 class CoverPicture : PictureBox {
  public CoverPicture(){SizeMode=PictureBoxSizeMode.Normal;BackColor=Theme.Surface;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
- protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Parent==null?Theme.Surface:Parent.BackColor);if(Image==null){base.OnPaint(e);return;}float aspect=WallpaperFraming.ScreenAspect,w=Width,h=w/aspect;if(h>Height){h=Height;w=h*aspect;}var destination=new RectangleF((Width-w)/2,(Height-h)/2,w,h);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;var saved=e.Graphics.Save();using(var clip=Theme.Round(destination,10)){e.Graphics.SetClip(clip);WallpaperFraming.Draw(e.Graphics,Image,destination);}e.Graphics.Restore(saved);}
+ protected override void OnPaint(PaintEventArgs e){if(Theme.MainBackdrop(this)!=null)Theme.PaintBackdrop(e.Graphics,this);else e.Graphics.Clear(Parent==null?Theme.Surface:Parent.BackColor);if(Image==null){base.OnPaint(e);return;}float aspect=WallpaperFraming.ScreenAspect,w=Width,h=w/aspect;if(h>Height){h=Height;w=h*aspect;}var destination=new RectangleF((Width-w)/2,(Height-h)/2,w,h);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;var saved=e.Graphics.Save();using(var clip=Theme.Round(destination,10)){e.Graphics.SetClip(clip);WallpaperFraming.Draw(e.Graphics,Image,destination);}e.Graphics.Restore(saved);}
 }
 
 class StarBanner : Panel {
@@ -266,6 +267,15 @@ class ScrollFrame : Panel {
 
 // Static, inexpensive scenery in the unused area beside the main actions.
 class AuroraLayout : TableLayoutPanel {
+ Bitmap backdrop;
+ void EnsureBackdrop(){if(backdrop!=null)return;backdrop=new Bitmap(360,240);var blue=Color.FromArgb(205,231,244);var white=Theme.Accent;
+ for(int y=0;y<backdrop.Height;y++)for(int x=0;x<backdrop.Width;x++){double u=x/(double)(backdrop.Width-1),v=y/(double)(backdrop.Height-1);double wave=Math.Sin(u*7+v*3)*.07;double t=.06+.78*Math.Exp(-((u-.04)*(u-.04)/.10+(v-.12-wave)*(v-.12-wave)/.08))+.65*Math.Exp(-((u-.87)*(u-.87)/.10+(v-.32+wave)*(v-.32+wave)/.09))+.72*Math.Exp(-((u-.35)*(u-.35)/.13+(v-.86-wave)*(v-.86-wave)/.07));double headerFade=Math.Min(1,Math.Max(0,(Math.Abs(v-.15)-.045)/.05));double footerFade=Math.Min(1,Math.Max(0,(.88-v)/.06));t=Math.Max(0,Math.Min(.9,t))*headerFade*footerFade;backdrop.SetPixel(x,y,Color.FromArgb((int)(white.R+(blue.R-white.R)*t),(int)(white.G+(blue.G-white.G)*t),(int)(white.B+(blue.B-white.B)*t)));}}
+ protected override void OnLayout(LayoutEventArgs e){base.OnLayout(e);RefreshText(this);}
+ void RefreshText(Control root){foreach(Control c in root.Controls){if(c is SelectableText)c.BackColor=Theme.BackdropColor(c);RefreshText(c);}}
+ public Color SampleBackdrop(Point offset){EnsureBackdrop();int x=Math.Max(0,Math.Min(backdrop.Width-1,offset.X*backdrop.Width/Math.Max(1,Width))),y=Math.Max(0,Math.Min(backdrop.Height-1,offset.Y*backdrop.Height/Math.Max(1,Height)));return backdrop.GetPixel(x,y);}
+ public void DrawBackdrop(Graphics g,Rectangle bounds,Point offset){EnsureBackdrop();var saved=g.Save();g.SetClip(bounds,CombineMode.Intersect);g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.DrawImage(backdrop,new Rectangle(-offset.X,-offset.Y,Math.Max(1,Width),Math.Max(1,Height)));g.Restore(saved);}
+ protected override void Dispose(bool disposing){if(disposing&&backdrop!=null){backdrop.Dispose();backdrop=null;}base.Dispose(disposing);}
+
  public AuroraLayout(){DoubleBuffered=true;BackColor=Theme.Background;SetStyle(ControlStyles.ResizeRedraw,true);}
  protected override void OnPaintBackground(PaintEventArgs e){Theme.PaintBackdrop(e.Graphics,this);if(Width<720||Height<70)return;var g=e.Graphics;var saved=g.Save();g.SmoothingMode=SmoothingMode.AntiAlias;
  var area=new RectangleF(Width*.66f,Math.Max(8,Height-195),Width*.30f,100);g.SetClip(area);

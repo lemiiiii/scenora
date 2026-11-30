@@ -288,10 +288,10 @@ class MainForm : StarForm {
         list.DoubleClick+=delegate { Safe(PlaySelected); };
         var libraryBody=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Forms.Padding.Empty};
         libraryBody.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,57));libraryBody.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,43));
-        var previewCard=new GlassPanel {Dock=Forms.DockStyle.Fill,Margin=new Forms.Padding(0,0,20,0),Padding=new Forms.Padding(16)};
+        var previewCard=new GlassPanel {ClearSurface=true,BackColor=Color.Transparent,Dock=Forms.DockStyle.Fill,Margin=new Forms.Padding(0,0,20,0),Padding=new Forms.Padding(16)};
         var previewLayout=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,RowCount=3,ColumnCount=1};previewLayout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));previewLayout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,38));previewLayout.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,28));
         heroTitle.Font=new Font(Font.FontFamily,13,FontStyle.Bold);heroTitle.Padding=new Forms.Padding(0,7,0,0);previewLayout.Controls.Add(hero,0,0);previewLayout.Controls.Add(heroTitle,0,1);previewLayout.Controls.Add(heroHint,0,2);previewCard.Controls.Add(previewLayout);hero.DoubleClick+=delegate{Safe(PlaySelected);};
-        var libraryCard=new GlassPanel{Dock=Forms.DockStyle.Fill,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(10)};var libraryLabel=new Forms.Label {Text="我的壁纸",Dock=Forms.DockStyle.Top,Height=38,Padding=new Forms.Padding(8,4,0,0),Font=new Font(Font.FontFamily,12,FontStyle.Bold)};libraryCard.Controls.Add(list);libraryCard.Controls.Add(libraryLabel);libraryBody.Controls.Add(previewCard,0,0);libraryBody.Controls.Add(libraryCard,1,0);layout.Controls.Add(libraryBody,0,2);
+        var libraryCard=new GlassPanel{ClearSurface=true,BackColor=Color.Transparent,Dock=Forms.DockStyle.Fill,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(10)};var libraryLabel=new Forms.Label {Text="我的壁纸",Dock=Forms.DockStyle.Top,Height=38,Padding=new Forms.Padding(8,4,0,0),Font=new Font(Font.FontFamily,12,FontStyle.Bold)};libraryCard.Controls.Add(list);libraryCard.Controls.Add(libraryLabel);libraryBody.Controls.Add(previewCard,0,0);libraryBody.Controls.Add(libraryCard,1,0);layout.Controls.Add(libraryBody,0,2);
         list.SelectedIndexChanged+=delegate { UpdateHeart();UpdateHero();selectedPath.Text=list.SelectedIndex>=0&&list.SelectedIndex<visibleEntries.Length?catalog.LocalPath(visibleEntries[list.SelectedIndex]):catalog.Videos; };
         var buttons=new Forms.FlowLayoutPanel { BackColor=Color.Transparent, Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,16,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
         buttons.Controls.Add(Button("下一张",delegate { Next(); }));
@@ -369,9 +369,9 @@ class MainForm : StarForm {
     void DrawWallpaperRow(object sender,Forms.DrawItemEventArgs e) {
         if(e.Index<0||e.Index>=visibleEntries.Length)return;
         var item=visibleEntries[e.Index];bool selected=(e.State&Forms.DrawItemState.Selected)!=0;
-        using(var clear=new SolidBrush(Theme.Surface))e.Graphics.FillRectangle(clear,e.Bounds);
+
         var card=new RectangleF(e.Bounds.X+8,e.Bounds.Y+5,e.Bounds.Width-16,e.Bounds.Height-10);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-        using(var path=Theme.Round(card,9))using(var fill=new SolidBrush(selected?Theme.Selection:Theme.Surface))e.Graphics.FillPath(fill,path);
+        if(selected)using(var path=Theme.Round(card,9))using(var fill=new SolidBrush(Color.FromArgb(150,Theme.Selection)))e.Graphics.FillPath(fill,path);
         if(selected)using(var pen=new Pen(Theme.Border))using(var path=Theme.Round(card,9))e.Graphics.DrawPath(pen,path);
         var thumb=new Rectangle(e.Bounds.X+18,e.Bounds.Y+13,80,45);var thumbnail=rowThumbnails.Get(item);var saved=e.Graphics.Save();
         using(var clip=Theme.Round(thumb,5)){e.Graphics.SetClip(clip,CombineMode.Intersect);using(var fill=new SolidBrush(Theme.Raised))e.Graphics.FillRectangle(fill,thumb);if(thumbnail!=null)WallpaperFraming.Draw(e.Graphics,thumbnail,thumb);else Theme.DrawFileIcon(e.Graphics,thumb.X+21,thumb.Y+7,CatalogStore.IsImagePath(item.FileName)?"image":CatalogStore.IsScenePath(item.FileName)?"archive":"video");}e.Graphics.Restore(saved);
