@@ -70,7 +70,8 @@ static class DesktopHost {
         if(view!=IntPtr.Zero && GetWindow(child,3)!=view)
             SetWindowPos(child,view,0,0,0,0,0x0013);
     }
-    public static IntPtr Attach(IntPtr child) {
+    public static void SetOpacity(IntPtr child,byte alpha){if(IsWindow(child)){SetWindowLong(child,-20,GetWindowLong(child,-20)|0x00080000);SetLayeredWindowAttributes(child,0,alpha,2);}}
+    public static IntPtr Attach(IntPtr child,byte initialAlpha=255) {
         ShowWindow(child,0);
         IntPtr progman = FindWindow("Progman", null), result;
         if (progman == IntPtr.Zero) throw new Exception("找不到 Windows 桌面。请确认资源管理器正在运行。");
@@ -101,8 +102,9 @@ static class DesktopHost {
         // must be layered even when fully opaque, otherwise nothing is composed.
         if (worker == progman) {
             SetWindowLong(child, -20, GetWindowLong(child, -20) | 0x00080000);
-            if (!SetLayeredWindowAttributes(child, 0, 255, 2)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "启用桌面合成失败");
+            if (!SetLayeredWindowAttributes(child, 0, initialAlpha, 2)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "启用桌面合成失败");
         }
+        if(initialAlpha<255)SetOpacity(child,initialAlpha);
         SetParent(child, worker);
         if (GetParent(child) != worker) throw new Exception("无法将视频窗口放到桌面背景层。");
         Rectangle bounds = Forms.Screen.PrimaryScreen.Bounds;
@@ -195,9 +197,9 @@ class Player : IDisposable {
     }
     async void PlayScene(string path,int generation){
         pending=false;readyPath="";loadError="";loadingPath=path;var next=new SceneSurface();pendingScene=next;
-        try{await next.LoadScene(path);if(disposed||generation!=sceneGeneration){next.Dispose();return;}var previous=scene;scene=next;pendingScene=null;Host=next.Host;readyPath=path;if(previous!=null)previous.Dispose();else if(process!=null&&(startingVideo==null||startingVideo.IsCompleted))Exchange(new object[]{"stop"});monitor.Stop();releaseVideo.Start();report("OPEN scene");opened();
+        try{await next.LoadScene(path,true,delegate{monitor.Stop();if(scene!=null)scene.SuspendPlacement();});if(disposed||generation!=sceneGeneration){next.Dispose();return;}var previous=scene;scene=next;pendingScene=null;Host=next.Host;readyPath=path;if(previous!=null)previous.Dispose();else if(process!=null&&(startingVideo==null||startingVideo.IsCompleted))Exchange(new object[]{"stop"});monitor.Stop();releaseVideo.Start();report("OPEN scene");opened();
             try{var store=new CatalogStore();var entries=await System.Threading.Tasks.Task.Run(()=>store.Read());var entry=entries.Entries.Find(e=>string.Equals(store.LocalPath(e),path,StringComparison.OrdinalIgnoreCase));if(entry!=null){await System.Threading.Tasks.Task.Delay(3000);if(!disposed&&generation==sceneGeneration&&!next.IsDisposed)await ThumbnailStore.SaveSceneAsync(next,store,entry);}}catch{}
-        }catch(Exception e){next.Dispose();if(!disposed&&generation==sceneGeneration){pendingScene=null;loadError=e.Message;report("ERROR "+e.Message);}}
+        }catch(Exception e){next.Dispose();if(!disposed&&generation==sceneGeneration){pendingScene=null;if(scene!=null)scene.ResumePlacement();else if(process!=null&&!process.HasExited)monitor.Start();loadError=e.Message;report("ERROR "+e.Message);}}
     }
     public async System.Threading.Tasks.Task WaitForReadyAsync(string path) {
         var watch=Stopwatch.StartNew();
