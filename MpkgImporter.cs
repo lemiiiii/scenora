@@ -11,7 +11,9 @@ public static class MpkgImporter {
     // PKGM0014 is a file table followed by uncompressed payloads; never load a whole package into RAM.
     public static string ExtractVideo(string package,string destination,bool allowScene=false) {
         using(var input=File.OpenRead(package))using(var reader=new BinaryReader(input,Encoding.UTF8)) {
-            if(input.Length<16||reader.ReadUInt32()!=8||!System.Text.RegularExpressions.Regex.IsMatch(Encoding.ASCII.GetString(reader.ReadBytes(8)),@"^PKGM001[2-9]$"))throw new IOException("不支持此 MPKG 版本，目前支持 PKGM0012～0019。");
+            if(input.Length<16||reader.ReadUInt32()!=8)throw new IOException("文件不是有效的 MPKG 包，可能下载不完整或外层仍有压缩包。");
+            string version=Encoding.ASCII.GetString(reader.ReadBytes(8));
+            if(!System.Text.RegularExpressions.Regex.IsMatch(version,@"^PKGM(?:001[2-9]|0020)$"))throw new IOException("不支持此 MPKG 文件头："+version+"；目前支持 PKGM0012～0020。");
             uint count=reader.ReadUInt32();if(count==0||count>10000)throw new IOException("MPKG 文件目录无效。");
             var entries=new List<Entry>();var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for(uint i=0;i<count;i++) {
