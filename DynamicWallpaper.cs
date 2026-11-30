@@ -301,10 +301,10 @@ class MainForm : StarForm {
         layout.Controls.Add(buttons,0,3);
         var options=new DarkFlowPanel { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,18,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
         rotate.Text="自动轮播"; rotate.AutoSize=true; rotate.Checked=prefs.Rotate;
-        rotate.FlatStyle=Forms.FlatStyle.Flat;rotate.ForeColor=Theme.Accent;
+        rotate.FlatStyle=Forms.FlatStyle.Flat;rotate.ForeColor=Theme.Text;
         minutes.Minimum=1; minutes.Maximum=24; minutes.Value=Math.Max(1,Math.Min(24,prefs.Minutes/60)); minutes.Width=70;
         random.Text="随机顺序"; random.AutoSize=true; random.Checked=prefs.Random;
-        random.FlatStyle=Forms.FlatStyle.Flat;random.ForeColor=Theme.Accent;minutes.BackColor=Theme.Raised;minutes.ForeColor=Theme.Text;
+        random.FlatStyle=Forms.FlatStyle.Flat;random.ForeColor=Theme.Text;minutes.BackColor=Theme.Raised;minutes.ForeColor=Theme.Text;
         rotate.Margin=new Forms.Padding(0,5,20,0); minutes.Margin=new Forms.Padding(0,2,8,0); random.Margin=new Forms.Padding(24,5,28,0);
         options.Controls.AddRange(new Forms.Control[]{rotate,minutes,new Forms.Label {Text="小时",AutoSize=true,Margin=new Forms.Padding(0,5,0,0)},random,favoritesOnly});
         var idleOption=new StarToggle {Text="闲置 10 分钟后更新",AutoSize=true,Checked=prefs.IdleDownload,FlatStyle=Forms.FlatStyle.Flat,Margin=new Forms.Padding(24,5,0,0)};
@@ -329,7 +329,7 @@ class MainForm : StarForm {
         FormClosed+=delegate {settingsWindow.Dispose();};
         var favoriteBar=new Forms.FlowLayoutPanel {BackColor=Color.Transparent,Dock=Forms.DockStyle.Fill,WrapContents=false,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(0,12,0,0)};
         favoritesOnly.Text="只看喜欢"; favoritesOnly.AutoSize=true; favoritesOnly.CheckedChanged+=delegate { Safe(LoadFiles); };
-        favoritesOnly.FlatStyle=Forms.FlatStyle.Flat;favoritesOnly.ForeColor=Theme.Accent;favoritesOnly.Margin=new Forms.Padding(0,8,0,12);
+        favoritesOnly.FlatStyle=Forms.FlatStyle.Flat;favoritesOnly.ForeColor=Theme.Text;favoritesOnly.Margin=new Forms.Padding(0,8,0,12);
         favoriteButton.Click+=delegate { Safe(ToggleFavorite); };
         favoriteBar.Controls.AddRange(new Forms.Control[]{Button("每日更新目录",delegate { OpenDailyDirectory(); }),Button("探索",delegate {if(explorerWindow==null||explorerWindow.IsDisposed){explorerWindow=new ExplorerForm(appIcon);explorerWindow.Show(this);}else{explorerWindow.Show();explorerWindow.WindowState=Forms.FormWindowState.Normal;explorerWindow.Activate();}}),Button("查看来源目录",OpenSource),Button("打开 E 盘图库",delegate { Process.Start(catalog.Root); })});
         layout.Controls.Add(favoriteBar,0,4);
@@ -350,7 +350,7 @@ class MainForm : StarForm {
         LoadFiles(); Configure();
         Shown+=delegate { if(files.Length>0) Safe(PlaySelected); Activate();list.Focus(); if(testing) { testTimer.Interval=8000; testTimer.Tick+=TestTick; testTimer.Start(); } };
     }
-    Forms.Label SettingsHeading(string text){return new Forms.Label{Text=text,AutoSize=false,Width=430,Height=38,ForeColor=Theme.Accent,Font=new Font(Font.FontFamily,12,FontStyle.Bold),Margin=new Forms.Padding(0,12,0,6)};}
+    Forms.Label SettingsHeading(string text){return new Forms.Label{Text=text,AutoSize=false,Width=430,Height=38,ForeColor=Theme.Text,Font=new Font(Font.FontFamily,12,FontStyle.Bold),Margin=new Forms.Padding(0,12,0,6)};}
     void OnThumbnailUpdated(string id){if(IsDisposed)return;if(InvokeRequired){BeginInvoke(new Action(()=>OnThumbnailUpdated(id)));return;}rowThumbnails.InvalidateEntry(id);if(heroId==id){heroId="";UpdateHero();}}
     async void UpdateHero(){
         int index=list.SelectedIndex;if(index<0||index>=visibleEntries.Length){heroId="";heroVersion++;heroTitle.Text="还没有壁纸";var previous=hero.Image;hero.Image=null;if(previous!=null)previous.Dispose();return;}
