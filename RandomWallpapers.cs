@@ -9,7 +9,9 @@ public static class RandomSelection {
   if(known!=null){string cached=await ThumbnailStore.EnsureAsync(store,known,token);if(cached!=null)return await Task.Run(()=>{using(var source=Image.FromFile(cached))return new Bitmap(source);},token);}
   var rows=await client.ListAsync(choice.Folder,token);
   var cover=PackageCover(choice.Entry,rows);
-  return await client.LoadArtworkAsync(cover??choice.Entry,token);
+  if(cover!=null){try{return await client.LoadArtworkAsync(cover,token);}catch(IOException){token.ThrowIfCancellationRequested();}catch(System.Net.Http.HttpRequestException){token.ThrowIfCancellationRequested();}}
+  if(!string.IsNullOrEmpty(choice.Entry.big_thumbnail)||!string.IsNullOrEmpty(choice.Entry.thumbnail)||!string.IsNullOrEmpty(choice.Entry.preview_url)){try{return await client.LoadArtworkAsync(choice.Entry,token);}catch(IOException){token.ThrowIfCancellationRequested();}catch(System.Net.Http.HttpRequestException){token.ThrowIfCancellationRequested();}}
+  return await client.LoadPackageCoverAsync(choice.Entry,token);
  }
  public static QuarkEntry PackageCover(QuarkEntry package,IEnumerable<QuarkEntry> rows){
   var images=rows.Where(e=>e.IsImage).ToList();string name=Path.GetFileNameWithoutExtension(package.file_name);

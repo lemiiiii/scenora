@@ -138,6 +138,40 @@ public sealed class QuarkDirectoryClient : IDisposable {
 
     public void Dispose(){http.Dispose();}
     static readonly SemaphoreSlim artworkGate=new SemaphoreSlim(5);
+    async Task<byte[]> ReadPackageRange(string url,long offset,int length,long total,CancellationToken cancel){
+        using(var clean=new HttpClient(new HttpClientHandler{UseCookies=false}){Timeout=TimeSpan.FromSeconds(30)})
+        using(var request=new HttpRequestMessage(HttpMethod.Get,url)){
+            request.Headers.Range=new System.Net.Http.Headers.RangeHeaderValue(offset,offset+length-1);
+            using(var response=await clean.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel)){
+                var range=response.Content.Headers.ContentRange;
+                if(response.StatusCode!=HttpStatusCode.PartialContent||range==null||range.From!=offset||range.To!=offset+length-1||range.Length!=total)throw new IOException("服务器不支持按范围读取原包封面。");
+                using(var stream=await response.Content.ReadAsStreamAsync()){
+                    var bytes=new byte[length];int read=0;while(read<length){int n=await stream.ReadAsync(bytes,read,length-read,cancel);if(n==0)throw new IOException("封面数据不完整。");read+=n;}return bytes;
+                }
+            }
+        }
+    }
+    public async Task<Bitmap> LoadPackageCoverAsync(QuarkEntry entry,CancellationToken cancel){
+        string url=await PackageOriginalUrlAsync(entry,cancel);
+        byte[] header=await ReadPackageRange(url,0,(int)Math.Min(entry.size,262144),entry.size,cancel);
+        long dataStart;var covers=new List<Tuple<string,long,int>>();
+        using(var stream=new MemoryStream(header))using(var reader=new BinaryReader(stream,Encoding.UTF8)){
+            if(reader.ReadUInt32()!=8)throw new IOException("原包格式不支持封面读取。");
+            string magic=Encoding.ASCII.GetString(reader.ReadBytes(8));if(!System.Text.RegularExpressions.Regex.IsMatch(magic,@"^PKGM[0-9]{4}$"))throw new IOException("原包格式无效。");
+            uint count=reader.ReadUInt32();if(count>10000)throw new IOException("原包目录过大。");
+            for(uint i=0;i<count;i++){
+                uint length=reader.ReadUInt32();if(length==0||length>4096||stream.Position+length+8>stream.Length)throw new IOException("原包目录超过封面读取范围。");
+                string name=Encoding.UTF8.GetString(reader.ReadBytes((int)length)).Replace('\\','/');long off=reader.ReadUInt32();uint size=reader.ReadUInt32();
+                string leaf=Path.GetFileNameWithoutExtension(name).ToLowerInvariant();string ext=Path.GetExtension(name).ToLowerInvariant();
+                if(new[]{".jpg",".jpeg",".png",".gif",".bmp"}.Contains(ext)&&(leaf=="preview"||leaf=="cover"||leaf=="thumbnail"||leaf=="预览图"||leaf=="封面")&&size>0&&size<=10485760)covers.Add(Tuple.Create(name,off,(int)size));
+            }
+            dataStart=stream.Position;
+        }
+        var cover=covers.OrderBy(e=>e.Item1.Contains("/")?1:0).FirstOrDefault();if(cover==null)throw new IOException("此 MPKG 没有独立封面图。");
+        long start=dataStart+cover.Item2;if(start<0||start+cover.Item3>entry.size)throw new IOException("原包封面范围无效。");
+        var bytes=await ReadPackageRange(url,start,cover.Item3,entry.size,cancel);
+        return await Task.Run(()=>{using(var stream=new MemoryStream(bytes))using(var image=Image.FromStream(stream))return WallpaperFraming.Thumbnail(image,640);},cancel);
+    }
     public Task<Bitmap> LoadArtworkAsync(QuarkEntry entry,CancellationToken cancel) {
         // Keep network setup, disk IO and GDI decoding off the WinForms message thread.
         return Task.Run(async delegate {
