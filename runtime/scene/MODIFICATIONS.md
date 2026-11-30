@@ -34,3 +34,9 @@
   |---|---|
   | 2026-11-07 | 错误日志取证（无渲染语义改动）：`logf` 增加有界环形缓冲（≤20 行 × ≤200 字符）并暴露 `__mpwBootLogTail`；`capObj()` 追加准静态 `debug` 字段（ctxAcquire/caps/liveStart/liveRes/bootError/resTier/bootLogTail，<2KB 超限截断；逐帧易变的 frameNo 不入 capObj——capPush 按内容去重，frameNo 经 mpw-health 消息带出） |
   | `core/**` | **未修改**（逐字节与上游一致） |
+
+## 2026-12-01 — Scenora scene visibility fixes
+
+- `scenora-clean.js`: artwork names describing a baked-in watermark (有水印 / 无水印) no longer cause the entire artwork image to be removed. Independent text and watermark objects remain filtered.
+- `bundle.js`, `we-scene-bundle.js`, `core/we-scene-bundle.js`: time-of-day selection and reassertion retain every layer matching the selected condition. A single property can drive separate sky, building and character branches; selecting one object previously hid the other branches.
+- Regression checks: `SceneOverlayTests.cjs`, `SceneTimeTests.mjs`, and real MPKG playback/switching checks. Original packages are not modified.

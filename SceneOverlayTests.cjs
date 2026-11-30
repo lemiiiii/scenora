@@ -28,3 +28,6 @@ if(fs.existsSync('data/scene.json')){
  console.log('PASS real scene: artwork and particles kept; text/audio/media/sponsor removed');
 }
 console.log('PASS generic scene overlay filtering, descendants, original immutability, missing schema');
+const art={objects:[{id:20,name:'小鸟游星野沙滩泳装有水印——夜莺Night',image:'main.json'},{id:21,name:'人物无水印版',image:'main2.json'},{id:22,name:'水印',image:'logo.json'},{id:23,name:'广告',text:'text'}]};
+assert.deepEqual(clean(art).objects.map(o=>o.id),[20,21]);
+console.log('PASS baked-in watermark descriptions keep artwork; independent overlays still removed');

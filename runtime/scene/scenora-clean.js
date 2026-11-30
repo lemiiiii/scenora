@@ -12,7 +12,10 @@
     const objects = scene.objects;
     const isWidget = (o) => {
       if (Object.prototype.hasOwnProperty.call(o, 'text')) return true;
-      if (widget.test(String(o.name || ''))) return true;
+      // Artwork filenames may describe a baked-in watermark. That does not make
+      // the entire image a removable overlay (e.g. 小鸟游星野…有水印).
+      const name = String(o.name || '').replace(/(?:无|有|不带|带)水印(?:版)?/g, '');
+      if (widget.test(name)) return true;
       const user = o.visible && typeof o.visible === 'object' && o.visible.user;
       return typeof user === 'string' && hiddenProperties.has(user);
     };

@@ -2641,10 +2641,13 @@ export function applyTimeVariation(scene, opts = {}) {
     for (const m of group.members) { const on = !!want(m); if (on) hit = m; m.layer.visible = on }
     return hit
   }
-  let pinned = null
+  let pinned = null, pinnedCond = null
   const pickByClock = () => {
     const h = hourNow(), slot = slotForHour(h)
-    const hit = write((m) => slotOfTimeLayer(m.layer.name) === slot)
+    // One property drives multiple sibling groups (sky, buildings, character).
+    // Select the condition across all groups, not a single named layer.
+    const match = group.members.find((m) => slotOfTimeLayer(m.layer.name) === slot)
+    const hit = match ? write((m) => m.cond === match.cond) : null
     log('TIME-VARIATION: ' + h + ' 时 → ' + slot + '（' + (hit ? hit.layer.name : '⚠ 组内无同名时段层') + '）')
     return hit
   }
@@ -2655,7 +2658,7 @@ export function applyTimeVariation(scene, opts = {}) {
     const m = group.members.find((x) => x.cond === req) || group.members.find((x) => String(x.layer.name) === req)
       || group.members.find((x) => slotOfTimeLayer(x.layer.name) === req)
     if (!m) { log('TIME-VARIATION: ?time=' + req + ' 未命中（' + group.name + '），回退时钟'); picked = pickByClock() }
-    else { pinned = String(m.layer.name); mode = 'pin'; picked = write((x) => x === m); log('TIME-VARIATION: ?time=' + req + ' → ' + m.layer.name + '（钉住）') }
+    else { pinned = String(m.layer.name); pinnedCond = m.cond; mode = 'pin'; picked = write((x) => x.cond === pinnedCond); log('TIME-VARIATION: ?time=' + req + ' → ' + m.layer.name + '（钉住）') }
   } else picked = pickByClock()
   return {
     prop: group.name,
@@ -2666,16 +2669,16 @@ export function applyTimeVariation(scene, opts = {}) {
     pin(name) {
       const m = group.members.find((x) => String(x.layer.name) === String(name) || x.cond === String(name))
       if (!m) return false
-      pinned = String(m.layer.name); mode = 'pin'
-      for (const x of group.members) x.layer.visible = (x === m)
+      pinned = String(m.layer.name); pinnedCond = m.cond; mode = 'pin'
+      for (const x of group.members) x.layer.visible = (x.cond === pinnedCond)
       log('TIME-VARIATION: 钉住 ' + pinned)
       return true
     },
-    clearPin() { pinned = null; mode = 'clock'; const hit = pickByClock(); return !!hit },
+    clearPin() { pinned = null; pinnedCond = null; mode = 'clock'; const hit = pickByClock(); return !!hit },
     reassert() {                      // 每帧在脚本同步之后调用：把被脚本抢走的时段扳回用户钉的层
       if (!pinned) return false
       let hit = null
-      for (const m of group.members) { const on = String(m.layer.name) === pinned; if (on) hit = m; m.layer.visible = on }
+      for (const m of group.members) { const on = m.cond === pinnedCond; if (on) hit = m; m.layer.visible = on }
       return !!hit
     },
   }
