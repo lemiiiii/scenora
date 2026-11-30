@@ -199,7 +199,7 @@ class Player : IDisposable {
         pending=false;readyPath="";loadError="";loadingPath=path;var next=new SceneSurface();pendingScene=next;
         try{await next.LoadScene(path,true,delegate{monitor.Stop();if(scene!=null)scene.SuspendPlacement();});if(disposed||generation!=sceneGeneration){next.Dispose();return;}var previous=scene;scene=next;pendingScene=null;Host=next.Host;readyPath=path;if(previous!=null)previous.Dispose();else if(process!=null&&(startingVideo==null||startingVideo.IsCompleted))Exchange(new object[]{"stop"});monitor.Stop();releaseVideo.Start();report("OPEN scene");opened();
             try{var store=new CatalogStore();var entries=await System.Threading.Tasks.Task.Run(()=>store.Read());var entry=entries.Entries.Find(e=>string.Equals(store.LocalPath(e),path,StringComparison.OrdinalIgnoreCase));if(entry!=null){await System.Threading.Tasks.Task.Delay(3000);if(!disposed&&generation==sceneGeneration&&!next.IsDisposed)await ThumbnailStore.SaveSceneAsync(next,store,entry);}}catch{}
-        }catch(Exception e){next.Dispose();if(!disposed&&generation==sceneGeneration){pendingScene=null;if(scene!=null)scene.ResumePlacement();else if(process!=null&&!process.HasExited)monitor.Start();loadError=e.Message;report("ERROR "+e.Message);}}
+        }catch(Exception e){next.Dispose();if(!disposed&&generation==sceneGeneration){pendingScene=null;if(scene!=null)scene.ResumePlacement();else if(process!=null&&!process.HasExited)monitor.Start();loadError=e.Message;report("DETAIL scene switch "+e);report("ERROR "+e.Message);}}
     }
     public async System.Threading.Tasks.Task WaitForReadyAsync(string path) {
         var watch=Stopwatch.StartNew();
@@ -485,7 +485,7 @@ class MainForm : StarForm {
         if(saver!=null)saver.Close();
         if(player!=null&&player.IsReady(file)){SetStatus("正在显示所选壁纸。");return;}
         if(deleting&&string.Equals(file,deletingPath,StringComparison.OrdinalIgnoreCase)){SetStatus("该壁纸正在删除，请选择其他壁纸。");return;}
-        if(player==null) player=new Player(delegate(string msg) { Log(msg); if(msg.StartsWith("ERROR")) { timer.Stop(); SetStatus("视频播放失败："+msg); } },delegate { openedCount++; var entry=catalog.Read().Entries.FirstOrDefault(e=>catalog.LocalPath(e)==current); SetStatus("原画播放："+(entry==null?Path.GetFileName(current):entry.Title)); });
+        if(player==null) player=new Player(delegate(string msg) { Log(msg); if(msg.StartsWith("ERROR")) { timer.Stop(); SetStatus("壁纸播放失败："+msg.Substring(5).Trim()); } },delegate { openedCount++; var entry=catalog.Read().Entries.FirstOrDefault(e=>catalog.LocalPath(e)==current); SetStatus("原画播放："+(entry==null?Path.GetFileName(current):entry.Title)); });
         current=file; paused=false; prefs.Current=file; player.Play(file); Configure();
         catalog.WriteJson(Path.Combine(catalog.Root,"active.json"),new {pid=Process.GetCurrentProcess().Id,path=file});
         list.SelectedIndex=Array.FindIndex(visibleEntries,e=>catalog.LocalPath(e)==file); SetStatus("正在加载原文件"); Log("PLAY "+file+" HOST="+player.Host);
