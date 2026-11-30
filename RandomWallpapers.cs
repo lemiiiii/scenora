@@ -2,16 +2,19 @@
 
 public sealed class RandomCandidate {public QuarkEntry Entry;public string Share,Folder;public string Key{get{return QuarkSources.SourceKey(Share,Entry.fid);}}}
 public static class RandomSelection {
+ public static bool CanConfirm(RandomCandidate[] choices,int pending){return pending==0&&choices!=null&&choices.Length==5&&choices.All(c=>c!=null&&c.Entry!=null&&Eligible(c.Entry))&&choices.Select(c=>c.Key).Distinct().Count()==5;}
  public static bool Eligible(QuarkEntry e){return !e.dir&&(e.IsImage||e.IsVideo||e.IsPackage);}
  public static async Task<Bitmap> LoadPreviewAsync(QuarkDirectoryClient client,CatalogStore store,RandomCandidate choice,CancellationToken token){
   if(!choice.Entry.IsPackage)return await client.LoadArtworkAsync(choice.Entry,token);
   var known=store.Read().Entries.FirstOrDefault(e=>e.SourceKey==choice.Key);
   if(known!=null){string cached=await ThumbnailStore.EnsureAsync(store,known,token);if(cached!=null)return await Task.Run(()=>{using(var source=Image.FromFile(cached))return new Bitmap(source);},token);}
   var rows=await client.ListAsync(choice.Folder,token);
-  var cover=PackageCover(choice.Entry,rows);
+  var live=rows.FirstOrDefault(e=>e.fid==choice.Entry.fid);if(live==null||!live.IsPackage)throw new IOException("来源 MPKG 已不存在，请重新抽选。");
+  // File authorization belongs to the session that listed it, not the sampler session.
+  var cover=PackageCover(live,rows);
   if(cover!=null){try{return await client.LoadArtworkAsync(cover,token);}catch(IOException){token.ThrowIfCancellationRequested();}catch(System.Net.Http.HttpRequestException){token.ThrowIfCancellationRequested();}}
-  if(!string.IsNullOrEmpty(choice.Entry.big_thumbnail)||!string.IsNullOrEmpty(choice.Entry.thumbnail)||!string.IsNullOrEmpty(choice.Entry.preview_url)){try{return await client.LoadArtworkAsync(choice.Entry,token);}catch(IOException){token.ThrowIfCancellationRequested();}catch(System.Net.Http.HttpRequestException){token.ThrowIfCancellationRequested();}}
-  return await client.LoadPackageCoverAsync(choice.Entry,token);
+  if(!string.IsNullOrEmpty(live.big_thumbnail)||!string.IsNullOrEmpty(live.thumbnail)||!string.IsNullOrEmpty(live.preview_url)){try{return await client.LoadArtworkAsync(live,token);}catch(IOException){token.ThrowIfCancellationRequested();}catch(System.Net.Http.HttpRequestException){token.ThrowIfCancellationRequested();}}
+  return await client.LoadPackageCoverAsync(live,token);
  }
  public static QuarkEntry PackageCover(QuarkEntry package,IEnumerable<QuarkEntry> rows){
   var images=rows.Where(e=>e.IsImage).ToList();string name=Path.GetFileNameWithoutExtension(package.file_name);
@@ -127,21 +130,22 @@ sealed class RandomWallpapersForm : StarForm {
   var cards=new Forms.TableLayoutPanel{Dock=Forms.DockStyle.Fill,ColumnCount=5,RowCount=1};layout.Controls.Add(cards,0,1);
   for(int i=0;i<5;i++){int slot=i;cards.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,20));var shell=new GlassPanel{Dock=Forms.DockStyle.Fill,Padding=new Forms.Padding(4),Margin=new Forms.Padding(5)};var card=new Forms.TableLayoutPanel{Dock=Forms.DockStyle.Fill,RowCount=3,ColumnCount=1,Padding=new Forms.Padding(12),BackColor=Theme.Surface,Margin=new Forms.Padding(5)};card.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Percent,100));card.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,48));card.RowStyles.Add(new Forms.RowStyle(Forms.SizeType.Absolute,40));pictures[i]=new CoverPicture{Dock=Forms.DockStyle.Fill,SizeMode=Forms.PictureBoxSizeMode.Zoom,BackColor=Theme.Raised};names[i]=new Forms.Label{Dock=Forms.DockStyle.Fill,AutoEllipsis=true,Text="等待抽选"};rerolls[i]=new SoftButton{Text="换一张",Dock=Forms.DockStyle.Fill,Enabled=false};rerolls[i].Click+=async delegate{await Reroll(slot);};card.Controls.Add(pictures[i],0,0);card.Controls.Add(names[i],0,1);card.Controls.Add(rerolls[i],0,2);shell.Controls.Add(card);cards.Controls.Add(shell,i,0);}
   layout.Controls.Add(status,0,2);var actions=new Forms.FlowLayoutPanel{Dock=Forms.DockStyle.Fill};actions.Controls.Add(confirm);actions.Controls.Add(rescan);var clearHistory=new SoftButton{Text="清空近期抽选记录",Width=170,Height=40};clearHistory.Click+=async delegate{if(previews>0||scanning)return;sampler.ClearHistory();await Scan();};actions.Controls.Add(clearHistory);layout.Controls.Add(actions,0,3);
-  confirm.Click+=delegate{if(RandomWallpaperDownloads.Busy){status.Text="已有随机下载正在进行，请等待完成。";return;}RandomWallpaperDownloads.Start(choices.ToArray());Close();};rescan.Click+=async delegate{await Scan();};Shown+=async delegate{await Scan();};FormClosed+=delegate{cancel.Cancel();sampler.Dispose();foreach(var p in pictures)if(p.Image!=null)p.Image.Dispose();};
+  confirm.Click+=delegate{if(!RandomSelection.CanConfirm(choices,previews)||scanning)return;if(RandomWallpaperDownloads.Busy){status.Text="已有随机下载正在进行，请等待完成。";return;}RandomWallpaperDownloads.Start(choices.ToArray());Close();};rescan.Click+=async delegate{await Scan();};Shown+=async delegate{await Scan();};FormClosed+=delegate{cancel.Cancel();sampler.Dispose();foreach(var p in pictures)if(p.Image!=null)p.Image.Dispose();};
  }
  async Task Scan(){if(scanning||previews>0)return;scanning=true;confirm.Enabled=false;rescan.Enabled=false;foreach(var button in rerolls)button.Enabled=false;Array.Clear(ready,0,5);Array.Clear(choices,0,5);sampler.Reset();
-  try{await Task.WhenAll(Enumerable.Range(0,5).Select(Reroll));if(!IsDisposed)status.Text=ready.All(x=>x)?"已直接抽取五条不同的文件路径；满意后确认下载，替换五张旧壁纸。":"部分预览未完成，请在对应卡片点击换一张。";}
+  try{await Task.WhenAll(Enumerable.Range(0,5).Select(Reroll));}
   catch(Exception e){if(!IsDisposed)status.Text="抽选未完成："+e.Message;}
-  finally{scanning=false;if(!IsDisposed)rescan.Enabled=previews==0;}
+  finally{scanning=false;if(!IsDisposed){rescan.Enabled=previews==0;UpdateConfirmation();}}
  }
- async Task Reroll(int slot){previews++;rescan.Enabled=false;ready[slot]=false;confirm.Enabled=false;rerolls[slot].Enabled=false;
+ void UpdateConfirmation(){confirm.Enabled=!scanning&&RandomSelection.CanConfirm(choices,previews);if(previews>0||scanning)return;int missing=ready.Count(x=>!x);status.Text=!RandomSelection.CanConfirm(choices,0)?"抽选不足五张，请在失败的卡片点击换一张。":missing==0?"五张封面已就绪；确认后下载原文件，全部成功再替换五张旧壁纸。":missing+" 张封面暂不可用；可以换一张，也可确认下载原文件。全部下载成功后才替换旧壁纸。";}
+ async Task Reroll(int slot){previews++;choices[slot]=null;var previous=pictures[slot].Image;pictures[slot].Image=null;if(previous!=null)previous.Dispose();rescan.Enabled=false;ready[slot]=false;confirm.Enabled=false;rerolls[slot].Enabled=false;
   try{
     names[slot].Text="正在随机抽取……";
     var catalog=store.Read();var excluded=catalog.SeenKeys.Concat(catalog.Entries.Select(e=>e.SourceKey)).ToArray();
     var selected=await sampler.DrawAsync(slot,excluded,cancel.Token,s=>{if(!IsDisposed)names[slot].Text=s;});if(IsDisposed)return;choices[slot]=selected;
-   names[slot].Text=choices[slot].Entry.file_name;var old=pictures[slot].Image;pictures[slot].Image=null;if(old!=null)old.Dispose();
-   using(var client=new QuarkDirectoryClient(share)){var art=await RandomSelection.LoadPreviewAsync(client,store,choices[slot],cancel.Token);if(IsDisposed){if(art!=null)art.Dispose();return;}pictures[slot].Image=art;ready[slot]=art!=null;if(art==null)names[slot].Text+="\n封面不可用，请换一张";}
-  }catch(Exception e){if(!IsDisposed)status.Text="预览未完成："+e.Message+"；请换一张。";}
-  finally{previews--;if(!IsDisposed){rescan.Enabled=!scanning&&previews==0;rerolls[slot].Enabled=true;confirm.Enabled=ready.All(x=>x);}}
+   names[slot].Text=choices[slot].Entry.file_name;
+   using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel.Token))using(var client=new QuarkDirectoryClient(share)){timeout.CancelAfter(45000);var art=await RandomSelection.LoadPreviewAsync(client,store,choices[slot],timeout.Token);if(IsDisposed){if(art!=null)art.Dispose();return;}pictures[slot].Image=art;ready[slot]=art!=null;if(art==null)names[slot].Text+="\n封面暂不可用 · 仍可下载";}
+  }catch(Exception){if(!IsDisposed&&!cancel.IsCancellationRequested)names[slot].Text=choices[slot]==null?"抽选失败，请换一张":choices[slot].Entry.file_name+"\n封面暂不可用 · 仍可下载";}
+  finally{previews--;if(!IsDisposed){rescan.Enabled=!scanning&&previews==0;rerolls[slot].Enabled=true;UpdateConfirmation();}}
  }
 }

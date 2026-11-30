@@ -4,6 +4,11 @@ class RandomWallpaperTests {
  static List<WallpaperEntry> Batch(string folder,int start){Directory.CreateDirectory(folder);return Enumerable.Range(start,5).Select(i=>{string extension=i%5==0?".mpkg":".png";string file=Path.Combine(folder,i+extension);File.WriteAllText(file,"unique test wallpaper "+i);string hash=CatalogStore.HashFile(file),name=hash+extension;File.Move(file,Path.Combine(folder,name));return new WallpaperEntry{Id=hash,FileName=name,Title=i.ToString(),Bytes=new FileInfo(Path.Combine(folder,name)).Length,SourceKey="test"+i,AddedUtc=DateTime.UtcNow.ToString("o")};}).ToList();}
  static void Main(string[] args){
   Check(RandomSelection.Eligible(new QuarkEntry{file_name="scene.mpkg"})&&!RandomSelection.Eligible(new QuarkEntry{file_name="folder.mp4",dir=true})&&RandomSelection.Eligible(new QuarkEntry{file_name="image.png"})&&RandomSelection.Eligible(new QuarkEntry{file_name="movie.mp4"}),"random pool includes MPKG, images/videos and excludes folders");
+  var selections=Enumerable.Range(0,5).Select(i=>new RandomCandidate{Share=QuarkSources.DefaultShare,Entry=new QuarkEntry{fid=i.ToString(),file_name=i+".mpkg"}}).ToArray();
+  Check(RandomSelection.CanConfirm(selections,0),"five selected packages can download without cover success");
+  Check(!RandomSelection.CanConfirm(selections,1),"confirmation waits for active reroll or preview");
+  var incomplete=(RandomCandidate[])selections.Clone();incomplete[2]=null;Check(!RandomSelection.CanConfirm(incomplete,0),"failed draw cannot reuse old selection");
+  incomplete[2]=incomplete[0];Check(!RandomSelection.CanConfirm(incomplete,0),"duplicate choices cannot confirm");
   var package=new QuarkEntry{fid="pkg",file_name="scene.mpkg"};
   var unrelated=new QuarkEntry{file_name="other.png"};var cover=new QuarkEntry{file_name="preview.jpg"};var exact=new QuarkEntry{file_name="scene.png"};
   Check(RandomSelection.PackageCover(package,new[]{unrelated,cover,exact})==exact,"MPKG preview prefers matching file name");
