@@ -322,7 +322,7 @@ class MainForm : StarForm {
         lockOption.CheckedChanged+=delegate{prefs.LockScreen=lockOption.Checked;lockScreen.Enabled=lockOption.Checked;Save();lockScreen.Tick();};options.Controls.Add(SettingsHeading("锁屏"));options.Controls.Add(lockOption);
         options.Controls.Add(Button("锁屏换一张",delegate{if(!prefs.LockScreen){lockOption.Checked=true;}lockScreen.Refresh();lockScreen.Tick();}));
         var lockInfo=new Forms.Label{AutoSize=true,MaximumSize=new Size(410,0),ForeColor=Theme.Muted,Margin=new Forms.Padding(0,12,0,0)};options.Controls.Add(lockInfo);
-        settingsWindow.Controls.Add(options);var settingsButton=new GearButton {Anchor=Forms.AnchorStyles.Right|Forms.AnchorStyles.Top};settingsButton.Click+=delegate {settingsWindow.ShowDialog(this);};settingsButton.Anchor=Forms.AnchorStyles.Top|Forms.AnchorStyles.Right;settingsButton.Location=new Point(ClientSize.Width-42,10);Controls.Add(settingsButton);settingsButton.BringToFront();
+        settingsWindow.Controls.Add(new ScrollFrame(options));var settingsButton=new GearButton {Anchor=Forms.AnchorStyles.Right|Forms.AnchorStyles.Top};settingsButton.Click+=delegate {settingsWindow.ShowDialog(this);};settingsButton.Anchor=Forms.AnchorStyles.Top|Forms.AnchorStyles.Right;settingsButton.Location=new Point(ClientSize.Width-42,10);Controls.Add(settingsButton);settingsButton.BringToFront();
         FormClosed+=delegate {settingsWindow.Dispose();};
         var favoriteBar=new Forms.FlowLayoutPanel {Dock=Forms.DockStyle.Fill,WrapContents=false,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(0,12,0,0)};
         favoritesOnly.Text="只看喜欢"; favoritesOnly.AutoSize=true; favoritesOnly.CheckedChanged+=delegate { Safe(LoadFiles); };

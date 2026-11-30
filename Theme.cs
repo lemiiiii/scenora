@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -7,7 +7,7 @@ using System.Windows.Forms;
 static class Theme {
     [System.Runtime.InteropServices.DllImport("uxtheme.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr handle,string app,string id);
     public static void DarkChrome(Control control){if(control.IsHandleCreated)SetWindowTheme(control.Handle,"DarkMode_Explorer",null);else control.HandleCreated+=delegate{SetWindowTheme(control.Handle,"DarkMode_Explorer",null);};}
-    public static Control InputCard(Control input,string title){var card=new GlassPanel{Dock=DockStyle.Fill,Padding=new Padding(12),Margin=new Padding(0,0,0,12)};input.Dock=DockStyle.Fill;input.BackColor=Surface;input.ForeColor=Text;var box=input as TextBoxBase;if(box!=null)box.BorderStyle=BorderStyle.None;var list=input as ListBox;if(list!=null)list.BorderStyle=BorderStyle.None;card.Controls.Add(input);card.Controls.Add(new Label{Text=title,Dock=DockStyle.Top,Height=30,ForeColor=Muted});return card;}
+    public static Control InputCard(Control input,string title){var card=new GlassPanel{Dock=DockStyle.Fill,Padding=new Padding(12),Margin=new Padding(0,0,0,12)};input.Dock=DockStyle.Fill;input.BackColor=Surface;input.ForeColor=Text;var box=input as TextBoxBase;if(box!=null)box.BorderStyle=BorderStyle.None;var list=input as ListBox;if(list!=null)list.BorderStyle=BorderStyle.None;card.Controls.Add(new ScrollFrame(input));card.Controls.Add(new Label{Text=title,Dock=DockStyle.Top,Height=30,ForeColor=Muted});return card;}
 
     public static readonly Color Background=Color.FromArgb(25,29,48), Surface=Color.FromArgb(33,39,61), Raised=Color.FromArgb(46,53,79), Border=Color.FromArgb(83,94,127), Text=Color.FromArgb(235,238,252), Muted=Color.FromArgb(163,176,204), Accent=Color.FromArgb(176,163,239), Selection=Color.FromArgb(57,57,91);
     public static GraphicsPath Round(RectangleF r,float radius) {
@@ -87,7 +87,7 @@ class SmoothWallpaperList : Control {
     public event System.EventHandler SelectedIndexChanged;
     readonly Timer animation=new Timer {Interval=15};
     float offset,target;int selected=-1,updates;bool dragging;float grab;
-    const int TrackWidth=20;
+    const int TrackWidth=ScrollVisual.Width;
     float Maximum {get{return System.Math.Max(0,Items.Count*ItemHeight-ClientSize.Height);}}
     public int TopIndex {get{return (int)(offset/ItemHeight);}set{offset=target=Clamp(value*ItemHeight);Invalidate();}}
     public int SelectedIndex {get{return selected;}set{int next=value>=0&&value<Items.Count?value:-1;if(next==selected)return;selected=next;if(SelectedIndexChanged!=null)SelectedIndexChanged(this,System.EventArgs.Empty);Invalidate();}}
@@ -95,8 +95,8 @@ class SmoothWallpaperList : Control {
     float Clamp(float value){return System.Math.Max(0,System.Math.Min(Maximum,value));}
     public void BeginUpdate(){updates++;}
     public void EndUpdate(){updates=System.Math.Max(0,updates-1);offset=Clamp(offset);target=Clamp(target);Invalidate();}
-    RectangleF Thumb {get{float height=System.Math.Max(36,ClientSize.Height*ClientSize.Height/(float)System.Math.Max(ClientSize.Height,Items.Count*ItemHeight));height=System.Math.Min(ClientSize.Height-8,height);return new RectangleF(Width-TrackWidth+4,4+(Maximum==0?0:offset/Maximum*(Height-8-height)),12,height);}}
-    protected override void OnPaint(PaintEventArgs e){if(updates>0)return;e.Graphics.Clear(BackColor);e.Graphics.SetClip(new Rectangle(0,0,System.Math.Max(0,Width-TrackWidth),Height));for(int i=(int)(offset/ItemHeight);i<Items.Count&&i*ItemHeight-offset<Height;i++){var bounds=new Rectangle(0,(int)(i*ItemHeight-offset),Width-TrackWidth,ItemHeight);if(DrawItem!=null)DrawItem(this,new DrawItemEventArgs(e.Graphics,Font,bounds,i,i==selected?DrawItemState.Selected:DrawItemState.None));}e.Graphics.ResetClip();e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;using(var brush=new SolidBrush(Theme.Raised))e.Graphics.FillRectangle(brush,Width-TrackWidth,0,TrackWidth,Height);if(Height>12)using(var path=Theme.Round(Thumb,5))using(var brush=new SolidBrush(Maximum>0?System.Drawing.Color.FromArgb(104,113,151):Theme.Border))e.Graphics.FillPath(brush,path);}
+    RectangleF Thumb {get{var r=ScrollVisual.Thumb(Height,(int)Maximum,Height,(int)offset);r.X+=Width-TrackWidth;return r;}}
+    protected override void OnPaint(PaintEventArgs e){if(updates>0)return;e.Graphics.Clear(BackColor);e.Graphics.SetClip(new Rectangle(0,0,System.Math.Max(0,Width-TrackWidth),Height));for(int i=(int)(offset/ItemHeight);i<Items.Count&&i*ItemHeight-offset<Height;i++){var bounds=new Rectangle(0,(int)(i*ItemHeight-offset),Width-TrackWidth,ItemHeight);if(DrawItem!=null)DrawItem(this,new DrawItemEventArgs(e.Graphics,Font,bounds,i,i==selected?DrawItemState.Selected:DrawItemState.None));}e.Graphics.ResetClip();ScrollVisual.Paint(e.Graphics,new Rectangle(Width-TrackWidth,0,TrackWidth,Height),Thumb,Maximum>0,false);}
     protected override void OnMouseWheel(MouseEventArgs e){target=Clamp(target-e.Delta/120f*88);animation.Start();base.OnMouseWheel(e);}
     protected override void OnMouseDown(MouseEventArgs e){Focus();if(e.X>=Width-TrackWidth&&Maximum>0){animation.Stop();var thumb=Thumb;grab=thumb.Contains(e.Location)?e.Y-thumb.Y:thumb.Height/2;dragging=true;Capture=true;DragThumb(e.Y);}else if(e.X<Width-TrackWidth){SelectedIndex=(int)((e.Y+offset)/ItemHeight);}base.OnMouseDown(e);}
     void DragThumb(int y){float travel=Height-8-Thumb.Height;if(travel>0){offset=target=Clamp((y-grab-4)/travel*Maximum);Invalidate();}}
@@ -196,4 +196,53 @@ class DarkFlowPanel : FlowLayoutPanel {
  [System.Runtime.InteropServices.DllImport("uxtheme.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr handle,string app,string id);
  public DarkFlowPanel(){DoubleBuffered=true;BackColor=Theme.Background;}
  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);SetWindowTheme(Handle,"DarkMode_Explorer",null);}
+}
+
+// Shared geometry and paint for every app-owned scrollbar.
+static class ScrollVisual {
+ public const int Width=20;
+ public static RectangleF Thumb(int length,int maximum,int page,int value){float h=Math.Min(Math.Max(0,length-8),Math.Max(36,length*page/(float)Math.Max(1,maximum+page)));return new RectangleF(4,4+(maximum==0?0:value/(float)maximum*(length-8-h)),12,h);}
+ public static void Paint(Graphics g,Rectangle bounds,RectangleF thumb,bool enabled,bool horizontal){g.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new SolidBrush(Theme.Raised))g.FillRectangle(b,bounds);if(bounds.Width<8||bounds.Height<8)return;var r=horizontal?new RectangleF(thumb.Y,thumb.X,thumb.Height,thumb.Width):thumb;using(var path=Theme.Round(r,5))using(var b=new SolidBrush(enabled?Color.FromArgb(104,113,151):Theme.Border))g.FillPath(b,path);}
+}
+class SoftScrollBar : Control {
+ public bool Horizontal;public int Maximum,Page,Value;public event Action<int> Scrolled;bool dragging;float grab;
+ public SoftScrollBar(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);TabStop=true;AccessibleRole=AccessibleRole.ScrollBar;AccessibleName="滚动条";Cursor=Cursors.Hand;}
+ int Length{get{return Horizontal?Width:Height;}}
+ RectangleF Thumb{get{return ScrollVisual.Thumb(Length,Maximum,Page,Value);}}
+ public void UpdateRange(int maximum,int page,int value){maximum=Math.Max(0,maximum);page=Math.Max(1,page);value=Math.Max(0,Math.Min(maximum,value));if(Maximum==maximum&&Page==page&&Value==value)return;Maximum=maximum;Page=page;Value=value;Invalidate();}
+ protected override void OnPaint(PaintEventArgs e){ScrollVisual.Paint(e.Graphics,ClientRectangle,Thumb,Maximum>0,Horizontal);}
+ void MoveTo(int value){value=Math.Max(0,Math.Min(Maximum,value));if(Scrolled!=null)Scrolled(value);}
+ protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button!=MouseButtons.Left||Maximum==0)return;Focus();float point=Horizontal?e.X:e.Y;var t=Thumb;grab=point>=t.Y&&point<=t.Bottom?point-t.Y:t.Height/2;dragging=true;Capture=true;Drag(point);}
+ void Drag(float point){float travel=Length-8-Thumb.Height;if(travel>0)MoveTo((int)Math.Round((point-grab-4)/travel*Maximum));}
+ protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);if(dragging)Drag(Horizontal?e.X:e.Y);}
+ protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragging=false;Capture=false;}
+ protected override void OnMouseCaptureChanged(EventArgs e){if(!Capture)dragging=false;base.OnMouseCaptureChanged(e);}
+ protected override void OnMouseWheel(MouseEventArgs e){MoveTo(Value-e.Delta/120*Math.Max(1,Page/5));base.OnMouseWheel(e);}
+ protected override bool IsInputKey(Keys key){return key==Keys.Up||key==Keys.Down||key==Keys.Left||key==Keys.Right||key==Keys.Home||key==Keys.End||key==Keys.PageUp||key==Keys.PageDown||base.IsInputKey(key);}
+ protected override void OnKeyDown(KeyEventArgs e){switch(e.KeyCode){case Keys.Up:case Keys.Left:MoveTo(Value-1);break;case Keys.Down:case Keys.Right:MoveTo(Value+1);break;case Keys.Home:MoveTo(0);break;case Keys.End:MoveTo(Maximum);break;case Keys.PageUp:MoveTo(Value-Page);break;case Keys.PageDown:MoveTo(Value+Page);break;default:base.OnKeyDown(e);return;}e.Handled=true;}
+}
+// Keep native text selection, keyboard navigation and wheel handling. Clip only
+// the native non-client scrollbars; no periodic polling or replacement list model.
+class ScrollFrame : Panel {
+ [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]struct Info {public int size;public uint mask;public int min,max;public uint page;public int pos,track;}
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool GetScrollInfo(IntPtr h,int bar,ref Info info);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern int GetWindowLong(IntPtr h,int index);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+ readonly Panel viewport=new Panel();readonly Control content;readonly SoftScrollBar vertical=new SoftScrollBar(),horizontal=new SoftScrollBar{Horizontal=true};Watcher watcher;bool queued,syncing;
+ public ScrollFrame(Control control){DoubleBuffered=true;Dock=DockStyle.Fill;Margin=Padding.Empty;BackColor=control.BackColor;content=control;var listBox=control as ListBox;if(listBox!=null)listBox.IntegralHeight=false;viewport.BackColor=BackColor;Controls.Add(viewport);Controls.Add(vertical);Controls.Add(horizontal);control.Dock=DockStyle.None;control.Anchor=AnchorStyles.Top|AnchorStyles.Left;control.Location=Point.Empty;viewport.Controls.Add(control);vertical.Scrolled+=v=>ScrollTo(false,v);horizontal.Scrolled+=v=>ScrollTo(true,v);control.HandleCreated+=delegate{Attach();};control.HandleDestroyed+=delegate{if(watcher!=null){watcher.ReleaseHandle();watcher=null;}};control.SizeChanged+=delegate{Schedule();};control.TextChanged+=delegate{Schedule();};VisibleChanged+=delegate{Schedule();};if(control.IsHandleCreated)Attach();}
+ void Attach(){watcher=new Watcher(this,content.Handle);Schedule();}
+ void Schedule(){if(queued||syncing||IsDisposed||!IsHandleCreated)return;queued=true;BeginInvoke(new Action(delegate{queued=false;if(!IsDisposed)Sync();}));}
+ Info Read(bool horizontalAxis){var info=new Info{size=System.Runtime.InteropServices.Marshal.SizeOf(typeof(Info)),mask=0x17};GetScrollInfo(content.Handle,horizontalAxis?0:1,ref info);return info;}
+ protected override void OnLayout(LayoutEventArgs e){base.OnLayout(e);Sync();}
+ public void Sync(){if(syncing||IsDisposed||content==null||!content.IsHandleCreated)return;syncing=true;try{int style=GetWindowLong(content.Handle,-16);bool v=(style&0x00200000)!=0,h=(style&0x00100000)!=0;int width=Math.Max(1,ClientSize.Width-ScrollVisual.Width),height=Math.Max(1,ClientSize.Height-(h?ScrollVisual.Width:0));viewport.SetBounds(0,0,width,height);vertical.SetBounds(width,0,ScrollVisual.Width,height);horizontal.Visible=h;horizontal.SetBounds(0,height,width,ScrollVisual.Width);content.SetBounds(0,0,width+(v?SystemInformation.VerticalScrollBarWidth:0),height+(h?SystemInformation.HorizontalScrollBarHeight:0));var vi=Read(false);var hi=Read(true);vertical.UpdateRange(v?Math.Max(0,vi.max-(int)vi.page+1-vi.min):0,(int)vi.page,vi.pos-vi.min);horizontal.UpdateRange(h?Math.Max(0,hi.max-(int)hi.page+1-hi.min):0,(int)hi.page,hi.pos-hi.min);}finally{syncing=false;}}
+ public void ScrollTo(bool horizontalAxis,int value){if(!content.IsHandleCreated)return;var info=Read(horizontalAxis);int maximum=Math.Max(0,info.max-(int)info.page+1-info.min);value=Math.Max(0,Math.Min(maximum,value));int delta=value-(info.pos-info.min);var flow=content as ScrollableControl;var list=content as ListView;var box=content as ListBox;var edit=content as TextBoxBase;
+  if(flow!=null){var point=flow.AutoScrollPosition;flow.AutoScrollPosition=new Point(horizontalAxis?value:-point.X,horizontalAxis?-point.Y:value);}
+  else if(list!=null){int pixels=delta;if(!horizontalAxis&&list.Items.Count>0)pixels*=Math.Max(1,list.Items[0].Bounds.Height);SendMessage(list.Handle,0x1014,new IntPtr(horizontalAxis?pixels:0),new IntPtr(horizontalAxis?0:pixels));}
+  else if(box!=null&&!horizontalAxis)box.TopIndex=value;
+  else if(edit!=null)SendMessage(edit.Handle,0x00B6,new IntPtr(horizontalAxis?delta:0),new IntPtr(horizontalAxis?0:delta));
+  else SendMessage(content.Handle,horizontalAxis?0x114:0x115,new IntPtr(4|((value+info.min)<<16)),IntPtr.Zero);
+  Sync();
+ }
+ protected override void Dispose(bool disposing){if(disposing&&watcher!=null){watcher.ReleaseHandle();watcher=null;}base.Dispose(disposing);}
+ sealed class Watcher : NativeWindow {readonly ScrollFrame owner;public Watcher(ScrollFrame frame,IntPtr handle){owner=frame;AssignHandle(handle);}protected override void WndProc(ref Message m){base.WndProc(ref m);if(m.Msg==0xF||m.Msg==0x5||m.Msg==0x115||m.Msg==0x114||m.Msg==0x20A||m.Msg==0x20E||m.Msg==0x100)owner.Schedule();}}
 }
