@@ -40,3 +40,10 @@
 - `scenora-clean.js`: artwork names describing a baked-in watermark (有水印 / 无水印) no longer cause the entire artwork image to be removed. Independent text and watermark objects remain filtered.
 - `bundle.js`, `we-scene-bundle.js`, `core/we-scene-bundle.js`: time-of-day selection and reassertion retain every layer matching the selected condition. A single property can drive separate sky, building and character branches; selecting one object previously hid the other branches.
 - Regression checks: `SceneOverlayTests.cjs`, `SceneTimeTests.mjs`, and real MPKG playback/switching checks. Original packages are not modified.
+
+## 2026-12-01 — Scenora scene safety and original-effects mode
+
+- `scenora-clean.js`: preserve large/unknown-size artwork and artwork-bearing ancestor groups. Remove independent text objects; a text object parenting artwork becomes a transform-only container. Only small, explicitly named image overlays are eligible for name-based removal. Original package bytes are unchanged.
+- `scenora-health.js` (new) and `demo.html`: expose a load-time structural check against a compact list of original major image layers and loaded textures; no brightness threshold, screen captures or extra continuous rendering. This is a conservative diagnostic heuristic, not proof of visual fidelity.
+- `demo.html`: original-effects mode bypasses Scenora cleaning, extra time-variant selection and UI/background-effect suppression. Host waits for healthy content before reveal, stores bounded local diagnostics and retains the prior scene on failure.
+- Tests live in `SceneHealthTests.cjs`, `SceneOverlayTests.cjs`, `SceneTimeTests.mjs`, `SceneThumbnailTests.cs`, `SceneSwitchTests.cs`, `SceneRecoveryTests.cs` and `SceneSafetyTests.cs`; `SceneRegression.ps1` runs the portable cases and optionally local package checks.

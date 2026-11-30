@@ -24,6 +24,7 @@ public class Preferences {
     public bool Random = false;
     public bool IdleDownload = true;
     public bool ScreenSaver = false;
+    public bool OriginalSceneEffects = false;
     public bool LockScreen = true;
     public int ScreenSaverMinutes = 10;
     public string Current = "";
@@ -186,7 +187,7 @@ class Player : IDisposable {
     void ReleaseVideo(){rendererLifetime.Dispose();if(process!=null){process.Dispose();process=null;}videoWindow=IntPtr.Zero;}
     public bool IsReady(string path){return string.Equals(readyPath,path,StringComparison.OrdinalIgnoreCase);}
     public async void Play(string path) {
-        if(CatalogStore.IsScenePath(path)&&string.Equals(loadingPath,path,StringComparison.OrdinalIgnoreCase)&&(pendingScene!=null||scene!=null&&readyPath==path))return;
+        if(CatalogStore.IsScenePath(path)&&string.Equals(loadingPath,path,StringComparison.OrdinalIgnoreCase)&&(pendingScene!=null&&pendingScene.UsesOriginalEffects==SceneSurface.OriginalEffects||scene!=null&&readyPath==path&&scene.UsesOriginalEffects==SceneSurface.OriginalEffects))return;
         int generation=++sceneGeneration;releaseVideo.Stop();if(pendingScene!=null){pendingScene.Dispose();pendingScene=null;}
         if(CatalogStore.IsScenePath(path)){PlayScene(path,sceneGeneration);return;}
         pending=false;readyPath="";loadError="";stillImage=CatalogStore.IsImagePath(path);loadingPath=path;try {await EnsureVideoAsync();if(disposed||generation!=sceneGeneration)return;Exchange(new object[]{"loadfile",path,"replace"}); Exchange(new object[]{"set_property","pause",stillImage});
@@ -267,6 +268,7 @@ class MainForm : StarForm {
         settingsFile=Path.Combine(root,"data","dynamic-settings.xml");
         Directory.CreateDirectory(library);
         try { using(var f=File.OpenRead(settingsFile)) prefs=(Preferences)new XmlSerializer(typeof(Preferences)).Deserialize(f); } catch { }
+        SceneSurface.OriginalEffects=prefs.OriginalSceneEffects;
         if(prefs.Version<2) { prefs.Minutes=360; prefs.Version=2; }
         lockScreen=new LockScreenWallpaper(catalog,()=>current){Enabled=prefs.LockScreen};
         QuarkBrowser.Initialize(this);
@@ -317,6 +319,11 @@ class MainForm : StarForm {
         rotate.Margin=new Forms.Padding(0,5,14,0);rotationRow.Controls.AddRange(new Forms.Control[]{rotate,minutes,new Forms.Label {Text="小时",AutoSize=true,Margin=new Forms.Padding(0,5,0,0)}});
         options.Controls.Add(SettingsHeading("播放与轮播"));options.Controls.Add(rotationRow);options.Controls.Add(random);options.Controls.Add(favoritesOnly);options.Controls.Add(SettingsHeading("自动更新"));options.Controls.Add(idleOption);
         random.Margin=favoritesOnly.Margin=idleOption.Margin=new Forms.Padding(0,8,0,12);
+        options.Controls.Add(SettingsHeading("MPKG 兼容性"));
+        var originalScene=new StarToggle {Text="MPKG 原始效果模式",AutoSize=true,Checked=prefs.OriginalSceneEffects,Margin=new Forms.Padding(0,8,0,8)};
+        options.Controls.Add(originalScene);
+        options.Controls.Add(new Forms.Label {Text="关闭文字清理和额外时段选层，按作者设置播放。\n可能恢复时钟、文字等组件；开启后立即重载当前 MPKG。",AutoSize=true,MaximumSize=new Size(430,0),Margin=new Forms.Padding(0,0,0,12),ForeColor=Theme.Text});
+        originalScene.CheckedChanged+=delegate{prefs.OriginalSceneEffects=originalScene.Checked;SceneSurface.OriginalEffects=originalScene.Checked;Save();foreach(var entry in visibleEntries)rowThumbnails.InvalidateEntry(entry.Id);heroId="";UpdateHero();if(CatalogStore.IsScenePath(current)&&player!=null)player.Play(current);};
         var saverOption=new StarToggle {Text="启用屏保（拾景运行时）",AutoSize=true,Checked=prefs.ScreenSaver,Margin=new Forms.Padding(0,8,0,12)};
         var saverMinutes=new Forms.NumericUpDown {Minimum=1,Maximum=240,Value=Math.Max(1,Math.Min(240,prefs.ScreenSaverMinutes)),Width=64};
         var saverRow=new Forms.FlowLayoutPanel {Width=400,Height=46};saverRow.Controls.Add(new Forms.Label{Text="闲置分钟",AutoSize=true,Margin=new Forms.Padding(0,8,10,0)});saverRow.Controls.Add(saverMinutes);saverRow.Controls.Add(Button("预览屏保",delegate{StartScreenSaver();}));

@@ -2,7 +2,7 @@
 public static class ThumbnailStore {
  static readonly SemaphoreSlim gate=new SemaphoreSlim(1);
  public static event Action<string> Updated;
- public static string CachePath(CatalogStore store,WallpaperEntry entry){if(!System.Text.RegularExpressions.Regex.IsMatch(entry.Id??"",@"^[a-fA-F0-9]{64}$"))return null;return Path.Combine(store.Root,"thumbnails",entry.Id+(CatalogStore.IsScenePath(entry.FileName)?"-scene-clean-v1-":"-cover-v2-")+((int)(WallpaperFraming.ScreenAspect*1000)).ToString()+".jpg");}
+ public static string CachePath(CatalogStore store,WallpaperEntry entry){if(!System.Text.RegularExpressions.Regex.IsMatch(entry.Id??"",@"^[a-fA-F0-9]{64}$"))return null;return Path.Combine(store.Root,"thumbnails",entry.Id+(CatalogStore.IsScenePath(entry.FileName)?(SceneSurface.OriginalEffects?"-scene-original-v1-":"-scene-clean-v2-"):"-cover-v2-")+((int)(WallpaperFraming.ScreenAspect*1000)).ToString()+".jpg");}
  public static async Task<string> EnsureAsync(CatalogStore store,WallpaperEntry entry,CancellationToken cancel){
   string cached=CachePath(store,entry);if(cached==null)return null;if(File.Exists(cached))return cached;if(CatalogStore.IsScenePath(entry.FileName))return null;bool legacyOnly=!store.Cached(entry);
   bool acquired=false;
@@ -16,7 +16,7 @@ public static class ThumbnailStore {
   }catch(OperationCanceledException){return null;}catch(Exception){return null;}finally{if(acquired)gate.Release();}
  }
  public static async Task SaveSceneAsync(SceneSurface scene,CatalogStore store,WallpaperEntry entry){
-  string cached=CachePath(store,entry);if(cached==null||scene.IsDisposed)return;
+  string cached=CachePath(store,entry);if(cached==null||scene.IsDisposed||scene.UsesOriginalEffects!=SceneSurface.OriginalEffects)return;
   string capture=Path.Combine(store.Root,"scene-cover-"+Guid.NewGuid().ToString("N")+".jpg"),temp=cached+"."+Guid.NewGuid().ToString("N")+".tmp";
   try{
    await scene.SavePreview(capture);

@@ -649,6 +649,7 @@ fitCanvas();
 
 
 <script src="./scenora-clean.js"></script>
+<script src="./scenora-health.js"></script>
 <script type="module">
 /* ①(P-240 诊断探针：文件↔页面一致性；HTML 里能 grep 到 ≠ 会执行，这个标记一读便知） */
 try { window.__mpwTopTag = 'top:' + (window.__mpwTopTag || 0) } catch (e) {}
@@ -4543,6 +4544,7 @@ function loadScene() {
   // ①(P-208 A11) sceneEntryName 由上面的 MPW-OLDSCENE 块解析（scene.json 优先，否则 project.json.file）；
   //   走到这里必然非 null（NOSCENE 路径已 return/throw）⇒ `|| 'scene.json'` 只是防御。
   let sceneJson = rd(lib.getEntry(pkg, sceneEntryName || 'scene.json'));
+  const scenoraOriginalScene = (() => { const raw = lib.parseWeJson(sceneJson); return {general:{orthogonalprojection:raw.general?.orthogonalprojection},objects:(raw.objects || []).map(o => ({id:o.id,image:o.image,size:o.size}))}; })();
   if (new URLSearchParams(location.search).get('clean') === '1') {
     let schema = null;
     try { const projectEntry = lib.getEntry(pkg, 'project.json'); if (projectEntry) schema = lib.parseWeJson(rd(projectEntry))?.general?.properties; } catch {}
@@ -7223,7 +7225,7 @@ function loadScene() {
       eyeHack: ((u) => u === '1' ? true : u === '0' ? false : undefined)(new URLSearchParams(location.search).get('eyehack')),
       refrender: rr,
       anchor: 'refcenter',
-      hideUI: !new URLSearchParams(location.search).has('showui'),
+      hideUI: new URLSearchParams(location.search).get('original') !== '1' && !new URLSearchParams(location.search).has('showui'),
       showClock: __swq.get('showclock') !== '0',
       showDate: __swq.get('showdate') !== '0',
       showWeekday: __swq.get('showweekday') !== '0',
@@ -7234,8 +7236,8 @@ function loadScene() {
       //   注意极性：**存在即隐藏**（旧写法的 `!has(...)` 正是"默认隐藏"的来源，不能照抄）。
       hideParticles: new URLSearchParams(location.search).has('noparticles') || new URLSearchParams(location.search).has('np'),
       dbgRed: new URLSearchParams(location.search).has('dbgred'),
-      clearBgFx: !new URLSearchParams(location.search).has('bgfx'),
-      hideBars: !new URLSearchParams(location.search).has('bars'),
+      clearBgFx: new URLSearchParams(location.search).get('original') !== '1' && !new URLSearchParams(location.search).has('bgfx'),
+      hideBars: new URLSearchParams(location.search).get('original') !== '1' && !new URLSearchParams(location.search).has('bars'),
       // ①(2026-09-21 音频条) 音频响应型美术层（`Audio bar(s)` / `…Spectrum Visualizer`）默认**豁免**
       //   hideUI 与 hideBars 两条隐藏启发式（它们是作者做的可视化条，不是播放器外壳）；
       //   `?audioart=hide` 可关掉豁免回到旧行为，用于对照"这一层到底是谁在显示/隐藏"。
@@ -7252,7 +7254,7 @@ function loadScene() {
       const ta = (typeof propsPanelTimeArg === 'function')
         ? propsPanelTimeArg(propsMap, propsSchema)
         : { time: qs.get('time'), hour: hq === null ? null : Number(hq) }
-      window.__mpwTime = lib.applyTimeVariation(scene, Object.assign({ properties: propsMap, log: logf }, ta))
+      window.__mpwTime = new URLSearchParams(location.search).get('original') === '1' ? null : lib.applyTimeVariation(scene, Object.assign({ properties: propsMap, log: logf }, ta))
     } catch (e) { logf('⚠ TIME-VARIATION 初始化失败: ' + e.message) }
   } catch {}
   // ═══ ①(P-61 用户第 5/6 项) 官方属性面板：project.json general.properties → 控件 ═══
@@ -7341,7 +7343,7 @@ function loadScene() {
     let timePicked = null
     if (retimed) {
       try {
-        window.__mpwTime = lib.applyTimeVariation(scene, Object.assign({ properties: propsMap, log: logf }, propsPanelTimeArg(propsMap, propsSchema)))
+        window.__mpwTime = new URLSearchParams(location.search).get('original') === '1' ? null : lib.applyTimeVariation(scene, Object.assign({ properties: propsMap, log: logf }, propsPanelTimeArg(propsMap, propsSchema)))
         timePicked = window.__mpwTime ? window.__mpwTime.picked : null
       } catch (e) { /* 时段重算失败不影响其他属性 */ }
     }
@@ -7478,7 +7480,7 @@ function loadScene() {
       let timePicked = null
       if (retimed) {
         try {
-          window.__mpwTime = lib.applyTimeVariation(scene, Object.assign({ properties: propsMap, log: logf }, propsPanelTimeArg(propsMap, propsSchema)))
+          window.__mpwTime = new URLSearchParams(location.search).get('original') === '1' ? null : lib.applyTimeVariation(scene, Object.assign({ properties: propsMap, log: logf }, propsPanelTimeArg(propsMap, propsSchema)))
           timePicked = window.__mpwTime ? window.__mpwTime.picked : null
         } catch (e) { /* 时段重算失败不影响其他属性 */ }
       }
@@ -8469,7 +8471,7 @@ function loadScene() {
     //   不传该键时 bundle 自己按 `?lowmem`/`?pmax` 决定 ⇒ 单实例路径逐位不变。
     particleBudget: inst.particleBudget,
     // ①(2026-09-12) ?bgfx=1：保留背景效果链/粒子（恢复官方光晕）；默认关（消白块/灰底）
-    clearBgFx: !new URLSearchParams(location.search).has('bgfx'),
+    clearBgFx: new URLSearchParams(location.search).get('original') !== '1' && !new URLSearchParams(location.search).has('bgfx'),
     // ①(Q5) 与上面 applyRenderConfig 同一口径（粒子默认开，?noparticles / ?np 显式关）。
     //   注意：createRenderer 目前**不读**这个键（bundle 里只有 applyRenderConfig 消费 hideParticles），
     //   这里保持同值只是避免下一个人误以为"开关在这里"，真正的可见性由 applyRenderConfig 决定。
@@ -8627,6 +8629,7 @@ function loadScene() {
     }
   })()
   if (pTex) logf('粒子纹理已加载 ' + pTex + ' 个');
+  window.scenoraReadHealth = () => window.scenoraSceneHealth(scenoraOriginalScene, scene.layers, textures);
   let withTex = 0;
   scene.layers.forEach((l) => { if (l.textureName) withTex++; });
   logf('绑定纹理的层: ' + withTex + '/' + scene.layers.length);
