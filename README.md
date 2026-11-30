@@ -195,3 +195,4 @@ cd scenora
 脚本在独立临时目录编译，只复制明确列出的程序、SDK、渲染器源码和许可证，生成 `release/` 下的安装包、便携包和 SHA-256 校验清单。播放器及 Steam 下载器由终端用户在安装时从上游下载，未重新打包分发。
 
 MPKG 下载通道参考 [quark-h5-downloader 的接口说明](https://github.com/playsongs114/quark-h5-downloader/blob/main/references/api_notes.md)，以 C# 实现，不安装或运行其脚本。运行 `BuildCheck.ps1 QuarkPackageTests` 后执行 `QuarkPackageTests.exe` 可检查原包元数据及地址校验；加 `--live` 会实际下载测试分享中的约 53.6 MiB MPKG 到本地 data 目录并验证包结构。
+场景支持本地独立显示开关：在图库的 scene-settings 目录中，以壁纸文件名（去掉扩展名）加 .json 保存项目属性名与布尔值。设置只作用于对应壁纸，不修改原包及作者信息，不随收藏分享码导出。

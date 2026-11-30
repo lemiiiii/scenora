@@ -8,6 +8,17 @@ public sealed class SceneSurface:Form {
  public SceneSurface(){surfaces++;Text="Shijing-Scene";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;BackColor=Color.Black;Bounds=Screen.PrimaryScreen.Bounds;Controls.Add(web);maintain.Tick+=delegate{if(Host!=IntPtr.Zero){DesktopHost.KeepBehindIcons(Handle,Host);DesktopHost.HideTaskbarEntry(Handle);}};}
  protected override CreateParams CreateParams {get{var p=base.CreateParams;p.ExStyle|=0x080000A0;return p;}}
  protected override bool ShowWithoutActivation {get{return true;}}
+ internal static string PropertyQuery(string path) {
+ string settings=Path.Combine(CatalogStore.DefaultRoot,"scene-settings",Path.GetFileNameWithoutExtension(path)+".json");
+ if(!File.Exists(settings))return "";
+ try {
+  var values=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,bool>>(File.ReadAllText(settings));
+  if(values==null||values.Count>256)return "";
+  var pairs=new System.Collections.Generic.List<string>();
+  foreach(var pair in values){if(!System.Text.RegularExpressions.Regex.IsMatch(pair.Key,@"^[a-zA-Z0-9_]{1,200}$"))return "";pairs.Add(pair.Key+"="+(pair.Value?"true":"false"));}
+  return "&props="+Uri.EscapeDataString(string.Join(",",pairs));
+ }catch(IOException){return "";}catch(ArgumentException){return "";}
+ }
  public async Task LoadScene(string path,bool desktop=true){package=Path.GetFullPath(path);Opacity=0.01;Show();var env=await EnvironmentAsync();await web.EnsureCoreWebView2Async(env);var core=web.CoreWebView2;
  string diagnostics="";core.WebResourceResponseReceived+=delegate(object sender,CoreWebView2WebResourceResponseReceivedEventArgs args){if(args.Response.StatusCode>=400)diagnostics+=" HTTP "+args.Response.StatusCode+" "+new Uri(args.Request.Uri).AbsolutePath;};await core.CallDevToolsProtocolMethodAsync("Runtime.enable","{}");core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived+=delegate(object sender,CoreWebView2DevToolsProtocolEventReceivedEventArgs args){diagnostics+=args.ParameterObjectAsJson;};
  core.Settings.AreDevToolsEnabled=false;core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.IsStatusBarEnabled=false;core.Settings.IsWebMessageEnabled=false;core.IsMuted=true;
@@ -18,7 +29,7 @@ public sealed class SceneSurface:Form {
  core.WebResourceRequested+=delegate(object s,CoreWebView2WebResourceRequestedEventArgs e){Uri u;if(!Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out u))return;if(u.Scheme=="https"&&(u.Host=="scene.shijing.local"||u.Host=="package.shijing.local")||u.Scheme=="blob"||u.Scheme=="data")return;e.Response=env.CreateWebResourceResponse(new MemoryStream(),403,"Forbidden","Content-Type: text/plain");};
  core.NavigationStarting+=delegate(object s,CoreWebView2NavigationStartingEventArgs e){if(!e.Uri.StartsWith("https://scene.shijing.local/"))e.Cancel=true;};
  await core.AddScriptToExecuteOnDocumentCreatedAsync("window.shijingDraws=0;for(const C of [window.WebGLRenderingContext,window.WebGL2RenderingContext])if(C)for(const n of ['drawArrays','drawElements']){const f=C.prototype[n];C.prototype[n]=function(...a){const r=f.apply(this,a);window.shijingDraws++;return r;};}");
- core.Navigate("https://scene.shijing.local/demo.html?embed=1&noui=1&audio=0&fps=30&fit=cover&pkgurl="+Uri.EscapeDataString("https://package.shijing.local/current.mpkg"));
+ core.Navigate("https://scene.shijing.local/demo.html?embed=1&noui=1&audio=0&fps=30&fit=cover&pkgurl="+Uri.EscapeDataString("https://package.shijing.local/current.mpkg")+PropertyQuery(package));
  var clock=Stopwatch.StartNew();while(clock.ElapsedMilliseconds<45000){await Task.Delay(200);if(closing||IsDisposed)throw new IOException("场景加载已取消。");string count=await core.ExecuteScriptAsync("String(window.shijingDraws||([...document.querySelectorAll('video')].some(v=>v.readyState>=2&&v.currentTime>0)?2:0))");long n;if(long.TryParse(count.Trim('"'),out n)&&n>1){Draws=n;Opacity=1;if(desktop)Host=DesktopHost.Attach(Handle);if(desktop)maintain.Start();return;}}
  await SavePreview(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"data","scene-failure.jpg"));diagnostics+=await core.ExecuteScriptAsync("JSON.stringify({url:location.href,ready:document.readyState,body:document.body.innerText.slice(-1500),draws:window.shijingDraws})");string log=await core.ExecuteScriptAsync("document.getElementById('log')?.textContent?.slice(-1200)||'场景未产生渲染帧'");throw new IOException("场景加载失败："+log+diagnostics);
  }
