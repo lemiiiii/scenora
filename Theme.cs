@@ -46,7 +46,7 @@ static class Theme {
             using(var font=new Font(list.Font,FontStyle.Bold))TextRenderer.DrawText(e.Graphics,e.Header.Text,font,new Rectangle(e.Bounds.X+12,e.Bounds.Y,e.Bounds.Width-12,e.Bounds.Height),Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
         };
         list.DrawItem+=delegate(object s,DrawListViewItemEventArgs e){if(list.View!=View.Details)e.DrawDefault=true;else using(var fill=new SolidBrush(e.Item.Selected?Selection:Surface))e.Graphics.FillRectangle(fill,new Rectangle(0,e.Bounds.Y,list.ClientSize.Width,e.Bounds.Height));};
-        list.SizeChanged+=delegate{if(list.Columns.Count<2||list.ClientSize.Width<100)return;int available=list.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;if(list.Columns.Count==2){list.Columns[1].Width=90;list.Columns[0].Width=Math.Max(80,available-90);}else if(list.Columns.Count==4){list.Columns[1].Width=110;list.Columns[2].Width=100;list.Columns[3].Width=168;list.Columns[0].Width=Math.Max(150,available-378);}};
+        list.ClientSizeChanged+=delegate{if(list.Columns.Count<2||list.ClientSize.Width<100)return;int available=list.ClientSize.Width;if(list.Columns.Count==2){list.Columns[1].Width=90;list.Columns[0].Width=Math.Max(80,available-90);}else if(list.Columns.Count==4){list.Columns[1].Width=110;list.Columns[2].Width=100;list.Columns[3].Width=168;list.Columns[0].Width=Math.Max(150,available-378);}};
         list.DrawSubItem+=delegate(object s,DrawListViewSubItemEventArgs e) {
             Color bg=e.Item.Selected?Selection:e.ItemIndex%2==0?Surface:Color.FromArgb(30,36,59);
             using(var fill=new SolidBrush(bg))e.Graphics.FillRectangle(fill,e.Bounds);

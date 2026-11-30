@@ -15,6 +15,11 @@ class ScrollbarTests {
  }}
  [STAThread]static void Main(){try{Application.EnableVisualStyles();
  var list=new BufferedDirectoryList{View=View.Details};list.Columns.Add("Files",280);for(int i=0;i<100;i++)list.Items.Add("wallpaper "+i);Test(list,()=>Check(list.Items[99].Bounds.Bottom<=list.ClientSize.Height,"last directory item visible"));
+ foreach(int columns in new[]{2,4})using(var form=new Form{Size=new Size(900,400),ShowInTaskbar=false}){
+ var table=new BufferedDirectoryList{View=View.Details};for(int i=0;i<columns;i++)table.Columns.Add("column "+i,100);Theme.StyleDirectory(table);var frame=new ScrollFrame(table);form.Controls.Add(frame);form.Show();
+ foreach(int count in new[]{3,100,0}){table.Items.Clear();for(int i=0;i<count;i++)table.Items.Add("item "+i);Pump();frame.Sync();Pump();
+ foreach(int width in new[]{900,740}){form.Width=width;Pump();Check(table.Columns.Cast<ColumnHeader>().Sum(c=>c.Width)==table.ClientSize.Width,"header fills client width: "+columns+" columns, "+count+" items");}}
+ form.Close();}
  var box=new ListBox{BorderStyle=BorderStyle.None};for(int i=0;i<100;i++)box.Items.Add("favorite "+i);Test(box,()=>Check(box.TopIndex>70,"listbox position"));
  var text=new TextBox{Multiline=true,ScrollBars=ScrollBars.Both,WordWrap=false,BorderStyle=BorderStyle.None,Text=string.Join("\r\n",Enumerable.Range(0,100).Select(i=>"download "+i).ToArray())};text.Select(3,5);Test(text,()=>Check(text.SelectionStart==3&&text.SelectionLength==5,"text selection preserved"));
  var flow=new DarkFlowPanel{AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};for(int i=0;i<30;i++)flow.Controls.Add(new Label{Text="setting "+i,Size=new Size(250,50)});Test(flow,()=>Check(flow.AutoScrollPosition.Y< -1000,"flow position"));
