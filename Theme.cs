@@ -262,9 +262,10 @@ class AuroraLayout : TableLayoutPanel {
  public AuroraLayout(){DoubleBuffered=true;BackColor=Theme.Background;SetStyle(ControlStyles.ResizeRedraw,true);}
  protected override void OnPaintBackground(PaintEventArgs e){base.OnPaintBackground(e);if(Width<720||Height<70)return;var g=e.Graphics;var saved=g.Save();g.SmoothingMode=SmoothingMode.AntiAlias;
  var area=new RectangleF(Width*.58f,Math.Max(8,Height-195),Width*.38f,100);g.SetClip(area);
- using(var cloud=new GraphicsPath()){cloud.AddEllipse(area.X,area.Y,area.Width,area.Height);using(var glow=new PathGradientBrush(cloud)){glow.CenterColor=Color.FromArgb(48,Theme.Secondary);glow.SurroundColors=new[]{Color.FromArgb(0,Theme.Secondary)};g.FillPath(glow,cloud);}}
- for(int band=0;band<5;band++)using(var ribbon=new GraphicsPath()){float y=area.Y+area.Height*.55f+band*4;ribbon.AddBezier(area.X+20,y+8,area.X+area.Width*.3f,y-32,area.X+area.Width*.6f,y+20,area.Right-20,y-18);using(var pen=new Pen(Color.FromArgb(18-band*2,Theme.Accent),24-band*3)){pen.StartCap=pen.EndCap=LineCap.Round;g.DrawPath(pen,ribbon);}}
- var stars=new Random(41);for(int i=0;i<24;i++){float x=area.X+(float)stars.NextDouble()*area.Width,y=area.Y+(float)stars.NextDouble()*area.Height;float radius=i%7==0?1.5f:.8f;using(var b=new SolidBrush(Color.FromArgb(i%7==0?160:75,Theme.Star)))g.FillEllipse(b,x,y,radius*2,radius*2);if(i%11==0)using(var pen=new Pen(Color.FromArgb(80,Theme.Star))){g.DrawLine(pen,x-3,y+1,x+5,y+1);g.DrawLine(pen,x+1,y-3,x+1,y+5);}}
+ // Overlapping radial glows fade to zero at every edge; no stroked tube or hard endpoints.
+ var clouds=new[]{new RectangleF(area.X+12,area.Y+12,area.Width*.68f,70),new RectangleF(area.X+area.Width*.32f,area.Y+26,area.Width*.62f,62),new RectangleF(area.X+area.Width*.25f,area.Y+6,area.Width*.44f,76)};
+ for(int i=0;i<clouds.Length;i++)using(var cloud=new GraphicsPath()){cloud.AddEllipse(clouds[i]);using(var glow=new PathGradientBrush(cloud)){var tint=i==1?Theme.Accent:Theme.Secondary;glow.CenterColor=Color.FromArgb(i==0?22:14,tint);glow.SurroundColors=new[]{Color.FromArgb(0,tint)};g.FillPath(glow,cloud);}}
+ var stars=new Random(41);for(int i=0;i<18;i++){float x=area.X+(float)stars.NextDouble()*area.Width,y=area.Y+(float)stars.NextDouble()*area.Height;float radius=i%7==0?1.5f:.8f;using(var b=new SolidBrush(Color.FromArgb(i%7==0?110:55,Theme.Star)))g.FillEllipse(b,x,y,radius*2,radius*2);if(i%11==0)using(var pen=new Pen(Color.FromArgb(80,Theme.Star))){g.DrawLine(pen,x-3,y+1,x+5,y+1);g.DrawLine(pen,x+1,y-3,x+1,y+5);}}
  g.Restore(saved);
  }
 }
