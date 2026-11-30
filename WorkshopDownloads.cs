@@ -68,7 +68,7 @@ public sealed class WorkshopDownloads : IDisposable {
 }
 
 class WorkshopProgressForm : StarForm {
- readonly PictureBox qrImage=new PictureBox{Dock=DockStyle.Top,Height=370,BackColor=Color.White,SizeMode=PictureBoxSizeMode.CenterImage,Visible=false};int qrVersion=-1;
+ readonly PictureBox qrImage=new PictureBox{Dock=DockStyle.Top,Height=370,BackColor=Theme.Surface,SizeMode=PictureBoxSizeMode.CenterImage,Visible=false};int qrVersion=-1;
  readonly TextBox log=new TextBox{Multiline=true,ReadOnly=true,WordWrap=false,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,BackColor=Theme.Surface,ForeColor=Theme.Text,Font=new Font("Consolas",9),HideSelection=true};
  readonly Label state=new Label{Dock=DockStyle.Top,Height=54,Padding=new Padding(8)};readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=500};
  public WorkshopProgressForm(Icon icon){Text="拾景 · 工坊下载进度 / Steam 扫码";Icon=icon;Size=new Size(850,820);MinimumSize=new Size(700,650);StartPosition=FormStartPosition.CenterScreen;BackColor=Theme.Background;Padding=new Padding(24);var cancel=new SoftButton{Text="取消工坊下载",Dock=DockStyle.Bottom,Height=40};Controls.Add(new ScrollFrame(log));Controls.Add(qrImage);Controls.Add(state);Controls.Add(cancel);cancel.Click+=delegate{WorkshopDownloads.Shared.CancelAll();};timer.Tick+=delegate{RefreshStatus();};Shown+=delegate{RefreshStatus();timer.Start();};FormClosed+=delegate{timer.Dispose();if(qrImage.Image!=null)qrImage.Image.Dispose();};}

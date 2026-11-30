@@ -38,15 +38,6 @@ public sealed class WorkshopClient : IDisposable {
  public void Dispose(){http.Dispose();}
 }
 class ExplorerForm : StarForm {
- // Compose the native child windows together during live resize. Form double
- // buffering alone only covers its own paint, not the embedded library HWNDs.
- // Keep this scoped to the explorer: desktop and WebView renderers are separate.
- protected override CreateParams CreateParams {get{var cp=base.CreateParams;cp.ExStyle|=0x02000000;return cp;}}
- protected override void WndProc(ref Message m){
-  if(m.Msg==0x0014&&m.WParam!=IntPtr.Zero){using(var g=Graphics.FromHdc(m.WParam))g.Clear(Theme.Background);m.Result=new IntPtr(1);return;}
-  base.WndProc(ref m);
- }
-
  readonly Panel contentHost=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};
  readonly List<Panel> libraryPages=new List<Panel>();readonly List<LibraryTabButton> selectors=new List<LibraryTabButton>();int selectedLibrary;
  readonly Dictionary<Panel,Form> pages=new Dictionary<Panel,Form>();

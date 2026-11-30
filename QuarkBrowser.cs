@@ -1,7 +1,8 @@
 ﻿using System;using System.IO;using System.Threading;using System.Threading.Tasks;using System.Windows.Forms;using System.Web.Script.Serialization;using Microsoft.Web.WebView2.Core;using Microsoft.Web.WebView2.WinForms;
 public sealed class QuarkBrowser: StarForm {
+ protected override bool CompositeChildren {get{return false;}}
  static QuarkBrowser instance;static Control dispatcher;
- readonly WebView2 web=new WebView2 {Dock=DockStyle.Fill};readonly Label state=new Label {Dock=DockStyle.Bottom,Height=34,Text="在夸克官方页面登录，成功后关闭此窗口即可；登录保存在拾景独立浏览器中。"};
+ readonly WebView2 web=new WebView2 {Dock=DockStyle.Fill,DefaultBackgroundColor=Theme.Background,BackColor=Theme.Background};readonly Label state=new Label {Dock=DockStyle.Bottom,Height=34,Text="在夸克官方页面登录，成功后关闭此窗口即可；登录保存在拾景独立浏览器中。"};
  Task initialized;bool exiting,keepAlive;Action<int> progress;long expectedBytes;TaskCompletionSource<bool> download;string destination;CoreWebView2DownloadOperation activeDownload;
  public static void Initialize(Control main){dispatcher=main;}
  public static void OpenLogin(){if(instance==null||instance.IsDisposed)instance=new QuarkBrowser();instance.Show();instance.Activate();}
