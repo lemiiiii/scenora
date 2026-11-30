@@ -38,11 +38,20 @@ public sealed class WorkshopClient : IDisposable {
  public void Dispose(){http.Dispose();}
 }
 class ExplorerForm : StarForm {
- readonly Panel contentHost=new Panel{Dock=DockStyle.Fill};
+ // Compose the native child windows together during live resize. Form double
+ // buffering alone only covers its own paint, not the embedded library HWNDs.
+ // Keep this scoped to the explorer: desktop and WebView renderers are separate.
+ protected override CreateParams CreateParams {get{var cp=base.CreateParams;cp.ExStyle|=0x02000000;return cp;}}
+ protected override void WndProc(ref Message m){
+  if(m.Msg==0x0014&&m.WParam!=IntPtr.Zero){using(var g=Graphics.FromHdc(m.WParam))g.Clear(Theme.Background);m.Result=new IntPtr(1);return;}
+  base.WndProc(ref m);
+ }
+
+ readonly Panel contentHost=new Panel{Dock=DockStyle.Fill,BackColor=Theme.Background};
  readonly List<Panel> libraryPages=new List<Panel>();readonly List<LibraryTabButton> selectors=new List<LibraryTabButton>();int selectedLibrary;
  readonly Dictionary<Panel,Form> pages=new Dictionary<Panel,Form>();
  public ExplorerForm(Icon icon){Text="拾景 · 探索";Icon=icon;Size=new Size(1180,800);MinimumSize=new Size(1110,700);StartPosition=FormStartPosition.CenterParent;BackColor=Theme.Background;Font=new Font("Microsoft YaHei UI",10);Padding=new Padding(16);
-  var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};shell.RowStyles.Add(new RowStyle(SizeType.Absolute,112));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));Controls.Add(shell);
+  var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,112));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));Controls.Add(shell);
   var header=new StarBanner{Dock=DockStyle.Fill,Margin=Padding.Empty};header.Controls.Add(new Label{Text="探索壁纸",Location=new Point(20,4),AutoSize=true,Font=new Font(Font.FontFamily,19,FontStyle.Bold)});var track=new LibraryTabTrack{Location=new Point(20,48),Size=new Size(620,48)};header.Controls.Add(track);shell.Controls.Add(header,0,0);shell.Controls.Add(contentHost,0,1);
   string[] titles={"创意工坊","精选与私藏壁纸","原动态壁纸库"};string[] sources={"steam",QuarkSources.NewShare,QuarkSources.DefaultShare};
   for(int i=0;i<titles.Length;i++){int index=i;var page=new Panel{Dock=DockStyle.Fill,Tag=sources[i],Text=titles[i],BackColor=Theme.Background,Visible=i==0};libraryPages.Add(page);contentHost.Controls.Add(page);
@@ -51,7 +60,7 @@ class ExplorerForm : StarForm {
  }
  void SelectLibrary(int index){selectedLibrary=index;for(int i=0;i<libraryPages.Count;i++){libraryPages[i].Visible=i==index;selectors[i].Selected=i==index;selectors[i].AccessibleDescription=i==index?"当前壁纸库":"切换到此壁纸库";selectors[i].Invalidate();}libraryPages[index].BringToFront();ShowLibrary();}
  void ShowLibrary(){var tab=libraryPages[selectedLibrary];if(pages.ContainsKey(tab))return;string share=(string)tab.Tag;Form content;
-  var pageLayout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=share=="steam"?1:2,Margin=Padding.Empty,BackColor=Theme.Background};tab.Controls.Add(pageLayout);
+  var pageLayout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=share=="steam"?1:2,Margin=Padding.Empty,BackColor=Theme.Background};pageLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));tab.Controls.Add(pageLayout);
   if(share=="steam")content=new WorkshopForm(Icon);
   else{
    content=new QuarkDirectoryForm(Icon,share==QuarkSources.NewShare?QuarkSources.NewRoot:QuarkDirectoryClient.LibraryId,tab.Text,share);
