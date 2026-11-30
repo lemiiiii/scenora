@@ -648,6 +648,7 @@ fitCanvas();
 
 
 
+<script src="./scenora-clean.js"></script>
 <script type="module">
 /* ①(P-240 诊断探针：文件↔页面一致性；HTML 里能 grep 到 ≠ 会执行，这个标记一读便知） */
 try { window.__mpwTopTag = 'top:' + (window.__mpwTopTag || 0) } catch (e) {}
@@ -4541,7 +4542,12 @@ function loadScene() {
   // ═══ MPW-NOSCENE-END ═══
   // ①(P-208 A11) sceneEntryName 由上面的 MPW-OLDSCENE 块解析（scene.json 优先，否则 project.json.file）；
   //   走到这里必然非 null（NOSCENE 路径已 return/throw）⇒ `|| 'scene.json'` 只是防御。
-  const sceneJson = rd(lib.getEntry(pkg, sceneEntryName || 'scene.json'));
+  let sceneJson = rd(lib.getEntry(pkg, sceneEntryName || 'scene.json'));
+  if (new URLSearchParams(location.search).get('clean') === '1') {
+    let schema = null;
+    try { const projectEntry = lib.getEntry(pkg, 'project.json'); if (projectEntry) schema = lib.parseWeJson(rd(projectEntry))?.general?.properties; } catch {}
+    sceneJson = JSON.stringify(window.scenoraCleanScene(lib.parseWeJson(sceneJson), schema));
+  }
   // ①(P-21-ATTACH 2026-09-13) 附件锚点默认走移植自 elysia 的实现（bundle parseScene 的 opts.attachCtx，
   //   MDAT0001 锚点表 + MDLA 帧0 骨骼世界位姿；POSITION-FINDINGS.md §4）。?att=legacy 回退旧
   //   anchorsOf/mkOff/piv 自算路径（下面的 legacy 块）。两套互斥，避免叠加。

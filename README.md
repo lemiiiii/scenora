@@ -196,3 +196,4 @@ cd scenora
 
 MPKG 下载通道参考 [quark-h5-downloader 的接口说明](https://github.com/playsongs114/quark-h5-downloader/blob/main/references/api_notes.md)，以 C# 实现，不安装或运行其脚本。运行 `BuildCheck.ps1 QuarkPackageTests` 后执行 `QuarkPackageTests.exe` 可检查原包元数据及地址校验；加 `--live` 会实际下载测试分享中的约 53.6 MiB MPKG 到本地 data 目录并验证包结构。
 场景支持本地独立显示开关：在图库的 scene-settings 目录中，以壁纸文件名（去掉扩展名）加 .json 保存项目属性名与布尔值。设置只作用于对应壁纸，不修改原包及作者信息，不随收藏分享码导出。
+MPKG 场景默认启用纯画面模式：在解析时过滤独立文字图层、可识别的时钟/日期/帧率/宣传/音频条/媒体组件及其子层，保留原包文件。按图层名称和属性标签识别，不对已嵌入图片或视频的文字进行图像处理；特殊命名的组件可能需要补充规则。运行 node SceneOverlayTests.cjs 验证过滤规则。
