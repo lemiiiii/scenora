@@ -196,7 +196,7 @@ class Player : IDisposable {
     async void PlayScene(string path,int generation){
         pending=false;readyPath="";loadError="";loadingPath=path;var next=new SceneSurface();pendingScene=next;
         try{await next.LoadScene(path);if(disposed||generation!=sceneGeneration){next.Dispose();return;}var previous=scene;scene=next;pendingScene=null;Host=next.Host;readyPath=path;if(previous!=null)previous.Dispose();else if(process!=null&&(startingVideo==null||startingVideo.IsCompleted))Exchange(new object[]{"stop"});monitor.Stop();releaseVideo.Start();report("OPEN scene");opened();
-            try{var store=new CatalogStore();var entries=await System.Threading.Tasks.Task.Run(()=>store.Read());var entry=entries.Entries.Find(e=>string.Equals(store.LocalPath(e),path,StringComparison.OrdinalIgnoreCase));if(entry!=null){string thumbnail=ThumbnailStore.CachePath(store,entry);if(!File.Exists(thumbnail)&&!next.IsDisposed)await next.SavePreview(thumbnail);}}catch{}
+            try{var store=new CatalogStore();var entries=await System.Threading.Tasks.Task.Run(()=>store.Read());var entry=entries.Entries.Find(e=>string.Equals(store.LocalPath(e),path,StringComparison.OrdinalIgnoreCase));if(entry!=null){await System.Threading.Tasks.Task.Delay(3000);if(!disposed&&generation==sceneGeneration&&!next.IsDisposed)await ThumbnailStore.SaveSceneAsync(next,store,entry);}}catch{}
         }catch(Exception e){next.Dispose();if(!disposed&&generation==sceneGeneration){pendingScene=null;loadError=e.Message;report("ERROR "+e.Message);}}
     }
     public async System.Threading.Tasks.Task WaitForReadyAsync(string path) {
@@ -280,6 +280,7 @@ class MainForm : StarForm {
         info.Text="本地视频 · 静音循环 · 无需 Steam"; info.AutoSize=true; info.ForeColor=Theme.Muted; var details=new Forms.Panel {Dock=Forms.DockStyle.Fill};info.Dock=Forms.DockStyle.Top;selectedPath.Dock=Forms.DockStyle.Bottom;selectedPath.Height=22;selectedPath.Text=catalog.Videos;details.Controls.Add(selectedPath);details.Controls.Add(info);layout.Controls.Add(details,0,1);
         list.Dock=Forms.DockStyle.Fill; list.BackColor=Theme.Surface; list.ForeColor=ForeColor; list.ItemHeight=72;
         rowThumbnails=new RowThumbnailCache(catalog,delegate{if(!IsDisposed&&!list.IsDisposed)list.Invalidate();});
+        ThumbnailStore.Updated+=OnThumbnailUpdated;
         list.DrawItem+=DrawWallpaperRow;
         list.DoubleClick+=delegate { Safe(PlaySelected); };
         var libraryBody=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Forms.Padding.Empty};
@@ -343,11 +344,12 @@ class MainForm : StarForm {
         tray.ContextMenuStrip=menu; tray.DoubleClick+=delegate { RestoreFromTray(); };
         // Use the standard Windows taskbar behavior when minimized.
         FormClosing+=delegate(object s, Forms.FormClosingEventArgs e) { if(!exiting && e.CloseReason==Forms.CloseReason.UserClosing) { e.Cancel=true; HideToTray(); tray.ShowBalloonTip(1500,"拾景仍在播放","右键托盘图标选择“关闭软件”即可退出并恢复原桌面。",Forms.ToolTipIcon.Info); } };
-        FormClosed+=delegate {heroLifetime.Cancel();heroVersion++;if(hero.Image!=null){hero.Image.Dispose();hero.Image=null;}rowThumbnails.Dispose();lockScreen.Dispose();RandomWallpaperDownloads.Stop();if(saver!=null)saver.Close();QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
+        FormClosed+=delegate {ThumbnailStore.Updated-=OnThumbnailUpdated;heroLifetime.Cancel();heroVersion++;if(hero.Image!=null){hero.Image.Dispose();hero.Image=null;}rowThumbnails.Dispose();lockScreen.Dispose();RandomWallpaperDownloads.Stop();if(saver!=null)saver.Close();QuarkBrowser.Shutdown();WallpaperDownloads.Shared.Dispose();WorkshopDownloads.Shared.Dispose(); showRequest.Dispose(); updater.Dispose(); Stop(); tray.Visible=false; tray.Dispose(); timer.Dispose(); health.Dispose(); testTimer.Dispose(); appIcon.Dispose(); };
         LoadFiles(); Configure();
         Shown+=delegate { if(files.Length>0) Safe(PlaySelected); Activate();list.Focus(); if(testing) { testTimer.Interval=8000; testTimer.Tick+=TestTick; testTimer.Start(); } };
     }
     Forms.Label SettingsHeading(string text){return new Forms.Label{Text=text,AutoSize=false,Width=430,Height=38,ForeColor=Theme.Accent,Font=new Font(Font.FontFamily,12,FontStyle.Bold),Margin=new Forms.Padding(0,12,0,6)};}
+    void OnThumbnailUpdated(string id){if(IsDisposed)return;if(InvokeRequired){BeginInvoke(new Action(()=>OnThumbnailUpdated(id)));return;}rowThumbnails.InvalidateEntry(id);if(heroId==id){heroId="";UpdateHero();}}
     async void UpdateHero(){
         int index=list.SelectedIndex;if(index<0||index>=visibleEntries.Length){heroId="";heroVersion++;heroTitle.Text="还没有壁纸";var previous=hero.Image;hero.Image=null;if(previous!=null)previous.Dispose();return;}
         var entry=visibleEntries[index];heroTitle.Text=entry.Title;if(heroId==entry.Id)return;heroId=entry.Id;heroHint.Text="按主屏幕比例居中裁切 · 双击应用到桌面";int version=++heroVersion;var old=hero.Image;hero.Image=null;if(old!=null)old.Dispose();

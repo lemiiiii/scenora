@@ -1,9 +1,10 @@
 ﻿using System;using System.IO;using System.Linq;using System.Drawing;using System.Drawing.Drawing2D;using System.Windows.Forms;using System.Threading;using System.Threading.Tasks;using System.Diagnostics;using System.Collections.Generic;
 public static class ThumbnailStore {
  static readonly SemaphoreSlim gate=new SemaphoreSlim(1);
- public static string CachePath(CatalogStore store,WallpaperEntry entry){if(!System.Text.RegularExpressions.Regex.IsMatch(entry.Id??"",@"^[a-fA-F0-9]{64}$"))return null;return Path.Combine(store.Root,"thumbnails",entry.Id+"-cover-v2-"+((int)(WallpaperFraming.ScreenAspect*1000)).ToString()+".jpg");}
+ public static event Action<string> Updated;
+ public static string CachePath(CatalogStore store,WallpaperEntry entry){if(!System.Text.RegularExpressions.Regex.IsMatch(entry.Id??"",@"^[a-fA-F0-9]{64}$"))return null;return Path.Combine(store.Root,"thumbnails",entry.Id+(CatalogStore.IsScenePath(entry.FileName)?"-scene-clean-v1-":"-cover-v2-")+((int)(WallpaperFraming.ScreenAspect*1000)).ToString()+".jpg");}
  public static async Task<string> EnsureAsync(CatalogStore store,WallpaperEntry entry,CancellationToken cancel){
-  string cached=CachePath(store,entry);if(cached==null)return null;if(File.Exists(cached))return cached;bool legacyOnly=!store.Cached(entry)||CatalogStore.IsScenePath(entry.FileName);
+  string cached=CachePath(store,entry);if(cached==null)return null;if(File.Exists(cached))return cached;if(CatalogStore.IsScenePath(entry.FileName))return null;bool legacyOnly=!store.Cached(entry);
   bool acquired=false;
   try{await gate.WaitAsync(cancel);acquired=true;if(File.Exists(cached))return cached;
    if(legacyOnly){string legacy=Path.Combine(store.Root,"thumbnails",entry.Id+".jpg");if(!File.Exists(legacy))return null;return await Task.Run(delegate{using(var source=new Bitmap(legacy))using(var cleaned=RemoveLegacyPadding(source))using(var thumbnail=WallpaperFraming.Thumbnail(cleaned,640)){Directory.CreateDirectory(Path.GetDirectoryName(cached));thumbnail.Save(cached,System.Drawing.Imaging.ImageFormat.Jpeg);}return cached;},cancel);}
@@ -13,6 +14,15 @@ public static class ThumbnailStore {
     using(var source=Image.FromFile(frame))using(var bitmap=WallpaperFraming.Thumbnail(source,640)){Directory.CreateDirectory(Path.GetDirectoryName(cached));bitmap.Save(cached,System.Drawing.Imaging.ImageFormat.Jpeg);}return cached;
    }finally{foreach(string file in Directory.GetFiles(temp))File.Delete(file);Directory.Delete(temp);}},cancel);
   }catch(OperationCanceledException){return null;}catch(Exception){return null;}finally{if(acquired)gate.Release();}
+ }
+ public static async Task SaveSceneAsync(SceneSurface scene,CatalogStore store,WallpaperEntry entry){
+  string cached=CachePath(store,entry);if(cached==null||scene.IsDisposed)return;
+  string capture=Path.Combine(store.Root,"scene-cover-"+Guid.NewGuid().ToString("N")+".jpg"),temp=cached+"."+Guid.NewGuid().ToString("N")+".tmp";
+  try{
+   await scene.SavePreview(capture);
+   await Task.Run(delegate{using(var source=Image.FromFile(capture))using(var bitmap=WallpaperFraming.Thumbnail(source,640)){Directory.CreateDirectory(Path.GetDirectoryName(cached));bitmap.Save(temp,System.Drawing.Imaging.ImageFormat.Jpeg);}if(File.Exists(cached))File.Replace(temp,cached,null);else File.Move(temp,cached);});
+   var updated=Updated;if(updated!=null)updated(entry.Id);
+  }finally{if(File.Exists(capture))File.Delete(capture);if(File.Exists(temp))File.Delete(temp);}
  }
  // Only migrate the old 320x180 cache's known gray padding; never trim original artwork.
  public static Bitmap RemoveLegacyPadding(Bitmap image){int left=0,right=image.Width,top=0,bottom=image.Height;if(image.Width==320&&image.Height==180){
@@ -38,6 +48,7 @@ sealed class RowThumbnailCache : IDisposable {
   }catch(OperationCanceledException){}catch(Exception){}
   finally{if(image!=null)image.Dispose();pending.Remove(entry.Id);active--;if(!stop.IsCancellationRequested){if(retry.Count>192)retry.Clear();retry[entry.Id]=DateTime.UtcNow.AddSeconds(30);changed();}}
  }
+ public void InvalidateEntry(string id){Bitmap image;if(images.TryGetValue(id,out image)){images.Remove(id);image.Dispose();}retry.Remove(id);changed();}
  public void Dispose(){stop.Cancel();foreach(var image in images.Values)image.Dispose();images.Clear();order.Clear();}
 }
 class FavoritesForm : StarForm {
