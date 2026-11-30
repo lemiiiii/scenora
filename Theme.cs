@@ -9,18 +9,18 @@ static class Theme {
     public static void DarkChrome(Control control){if(control.IsHandleCreated)SetWindowTheme(control.Handle,"DarkMode_Explorer",null);else control.HandleCreated+=delegate{SetWindowTheme(control.Handle,"DarkMode_Explorer",null);};}
     public static Control InputCard(Control input,string title){var card=new GlassPanel{Dock=DockStyle.Fill,Padding=new Padding(12),Margin=new Padding(0,0,0,12)};input.Dock=DockStyle.Fill;input.BackColor=Surface;input.ForeColor=Text;var box=input as TextBoxBase;if(box!=null)box.BorderStyle=BorderStyle.None;var list=input as ListBox;if(list!=null)list.BorderStyle=BorderStyle.None;card.Controls.Add(new ScrollFrame(input));card.Controls.Add(new Label{Text=title,Dock=DockStyle.Top,Height=30,ForeColor=Muted});return card;}
 
-    public static readonly Color Background=Color.FromArgb(46,42,59), Surface=Color.FromArgb(74,68,88), Raised=Color.FromArgb(66,60,80), Border=Color.FromArgb(124,138,160), Text=Color.FromArgb(242,238,247), Muted=Color.FromArgb(211,204,222), Accent=Color.FromArgb(184,169,201), Secondary=Color.FromArgb(124,138,160), Star=Color.FromArgb(232,227,239), Selection=Color.FromArgb(86,74,103);
+    public static readonly Color Background=Color.FromArgb(43,52,64), Surface=Color.FromArgb(63,76,90), Raised=Color.FromArgb(55,68,82), Border=Color.FromArgb(126,145,165), Text=Color.FromArgb(239,244,249), Muted=Color.FromArgb(210,221,232), Accent=Color.FromArgb(159,179,200), Secondary=Color.FromArgb(168,160,184), Star=Color.FromArgb(220,227,234), Selection=Color.FromArgb(70,87,106);
     public static GraphicsPath Round(RectangleF r,float radius) {
         var p=new GraphicsPath();float d=radius*2;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;
     }
     public static void PaintButton(Graphics g,Rectangle bounds,bool hover,bool down,bool accent,bool enabled) {
         g.SmoothingMode=SmoothingMode.AntiAlias;
         var rect=new RectangleF(1,1,bounds.Width-3,bounds.Height-4);
-        using(var shadow=Round(new RectangleF(1,3,rect.Width,rect.Height),9))using(var b=new SolidBrush(Color.FromArgb(36,32,47)))g.FillPath(b,shadow);
+        using(var shadow=Round(new RectangleF(1,3,rect.Width,rect.Height),9))using(var b=new SolidBrush(Color.FromArgb(31,40,52)))g.FillPath(b,shadow);
         using(var path=Round(rect,9)) {
-            Color top=accent?Accent:hover?Color.FromArgb(91,82,106):Color.FromArgb(78,71,93);
-            Color bottom=accent?Color.FromArgb(174,157,193):Color.FromArgb(64,58,78);
-            if(down){top=accent?Color.FromArgb(164,146,184):Color.FromArgb(58,52,72);bottom=top;} if(!enabled){top=Surface;bottom=Surface;}
+            Color top=accent?Accent:hover?Color.FromArgb(80,98,117):Color.FromArgb(67,83,100);
+            Color bottom=accent?Color.FromArgb(143,165,188):Color.FromArgb(53,66,81);
+            if(down){top=accent?Color.FromArgb(132,155,180):Color.FromArgb(48,60,75);bottom=top;} if(!enabled){top=Surface;bottom=Surface;}
             using(var fill=new LinearGradientBrush(rect,top,bottom,90))g.FillPath(fill,path);
             using(var stroke=new Pen(accent?Accent:Border))g.DrawPath(stroke,path);
         }
@@ -48,7 +48,7 @@ static class Theme {
         list.DrawItem+=delegate(object s,DrawListViewItemEventArgs e){if(list.View!=View.Details)e.DrawDefault=true;else using(var fill=new SolidBrush(e.Item.Selected?Selection:Surface))e.Graphics.FillRectangle(fill,new Rectangle(0,e.Bounds.Y,list.ClientSize.Width,e.Bounds.Height));};
         list.ClientSizeChanged+=delegate{if(list.Columns.Count<2||list.ClientSize.Width<100)return;int available=list.ClientSize.Width;if(list.Columns.Count==2){list.Columns[1].Width=90;list.Columns[0].Width=Math.Max(80,available-90);}else if(list.Columns.Count==4){list.Columns[1].Width=110;list.Columns[2].Width=100;list.Columns[3].Width=168;list.Columns[0].Width=Math.Max(150,available-378);}};
         list.DrawSubItem+=delegate(object s,DrawListViewSubItemEventArgs e) {
-            Color bg=e.Item.Selected?Selection:e.ItemIndex%2==0?Surface:Color.FromArgb(69,63,83);
+            Color bg=e.Item.Selected?Selection:e.ItemIndex%2==0?Surface:Color.FromArgb(58,71,85);
             using(var fill=new SolidBrush(bg))e.Graphics.FillRectangle(fill,e.Bounds);
             if(e.ColumnIndex==0&&e.Item.Selected)using(var fill=new SolidBrush(Accent))e.Graphics.FillRectangle(fill,e.Bounds.X,e.Bounds.Y+7,3,e.Bounds.Height-14);
             int inset=12;var entry=e.Item.Tag as QuarkEntry;
@@ -64,7 +64,7 @@ class SoftButton : Button {
     protected override void OnMouseLeave(EventArgs e){hover=false;down=false;Invalidate();base.OnMouseLeave(e);}
     protected override void OnMouseDown(MouseEventArgs e){down=true;Invalidate();base.OnMouseDown(e);}
     protected override void OnMouseUp(MouseEventArgs e){down=false;Invalidate();base.OnMouseUp(e);}
-    protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Parent==null?Theme.Background:Parent.BackColor);Theme.PaintButton(e.Graphics,ClientRectangle,hover,down,Accent,Enabled);PaintContent(e.Graphics);if(Focused&&ShowFocusCues)using(var p=Theme.Round(new RectangleF(3,3,Width-7,Height-9),7))using(var pen=new Pen(Theme.Accent,2))e.Graphics.DrawPath(pen,p);}
+    protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Parent==null||Parent.BackColor.A==0?Theme.Background:Parent.BackColor);Theme.PaintButton(e.Graphics,ClientRectangle,hover,down,Accent,Enabled);PaintContent(e.Graphics);if(Focused&&ShowFocusCues)using(var p=Theme.Round(new RectangleF(3,3,Width-7,Height-9),7))using(var pen=new Pen(Theme.Accent,2))e.Graphics.DrawPath(pen,p);}
     protected virtual void PaintContent(Graphics g){TextRenderer.DrawText(g,Text,Font,new Rectangle(8,0,Width-16,Height-2),Enabled?(Accent?Theme.Background:Theme.Text):Theme.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);}
 
 }
@@ -121,8 +121,8 @@ class LibraryTabButton : Button {
  protected override void OnMouseDown(MouseEventArgs e){pressed=true;Invalidate();base.OnMouseDown(e);}
  protected override void OnMouseUp(MouseEventArgs e){pressed=false;Invalidate();base.OnMouseUp(e);}
  protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;var bounds=new RectangleF(1,1,Width-3,Height-4);
-  if(Selected){using(var shadow=Theme.Round(new RectangleF(1,3,bounds.Width,bounds.Height),10))using(var b=new SolidBrush(Color.FromArgb(36,32,47)))g.FillPath(b,shadow);}
-  if(Selected||hover||pressed)using(var path=Theme.Round(bounds,10)){using(var b=new SolidBrush(pressed?Color.FromArgb(58,52,72):Selected?Theme.Selection:Theme.Raised))g.FillPath(b,path);if(Selected)using(var pen=new Pen(Theme.Accent))g.DrawPath(pen,path);}
+  if(Selected){using(var shadow=Theme.Round(new RectangleF(1,3,bounds.Width,bounds.Height),10))using(var b=new SolidBrush(Color.FromArgb(31,40,52)))g.FillPath(b,shadow);}
+  if(Selected||hover||pressed)using(var path=Theme.Round(bounds,10)){using(var b=new SolidBrush(pressed?Color.FromArgb(48,60,75):Selected?Theme.Selection:Theme.Raised))g.FillPath(b,path);if(Selected)using(var pen=new Pen(Theme.Accent))g.DrawPath(pen,path);}
   Color ink=Selected?Theme.Text:Theme.Muted;using(var font=new Font(Font,Selected?FontStyle.Bold:FontStyle.Regular)){int textWidth=TextRenderer.MeasureText(Text,font).Width;float left=(Width-textWidth-28)/2f;float y=(Height-18)/2f;
    using(var pen=new Pen(ink,1.5f)){pen.LineJoin=LineJoin.Round;
     if(Glyph==0){for(int row=0;row<2;row++)for(int col=0;col<2;col++)using(var square=Theme.Round(new RectangleF(left+col*9,y+row*9,6,6),1.4f))g.DrawPath(pen,square);}
@@ -167,7 +167,7 @@ public class StarForm : Form {
  static void ThemeTree(Control root){foreach(Control c in root.Controls){if(c is Form)continue;
    if(c is TextBoxBase||c is ListBox||c is NumericUpDown||c is ComboBox){c.BackColor=c is SelectableText?root.BackColor:Theme.Raised;c.ForeColor=c is SelectableText?Theme.Muted:Theme.Text;Theme.DarkChrome(c);var edit=c as TextBoxBase;if(edit!=null)edit.BorderStyle=BorderStyle.None;}
    else if(c is Label||c is CheckBox){if(c.ForeColor==SystemColors.ControlText)c.ForeColor=Theme.Text;c.BackColor=root.BackColor;}
-   else if(c is Panel&&!(c is GlassPanel)&&!(c is LibraryTabTrack)&&c.BackColor!=Theme.Surface&&c.BackColor!=Theme.Raised)c.BackColor=root.BackColor;
+   else if(c is Panel&&c.BackColor!=Color.Transparent&&!(c is GlassPanel)&&!(c is LibraryTabTrack)&&c.BackColor!=Theme.Surface&&c.BackColor!=Theme.Raised)c.BackColor=root.BackColor;
    ThemeTree(c);
   }}
  protected override void OnPaintBackground(PaintEventArgs e){if(Width<1||Height<1)return;using(var brush=new LinearGradientBrush(ClientRectangle,Theme.Background,Theme.Surface,90f))e.Graphics.FillRectangle(brush,ClientRectangle);}
@@ -212,7 +212,7 @@ class DarkFlowPanel : FlowLayoutPanel {
 static class ScrollVisual {
  public const int Width=20;
  public static RectangleF Thumb(int length,int maximum,int page,int value){float h=Math.Min(Math.Max(0,length-8),Math.Max(36,length*page/(float)Math.Max(1,maximum+page)));return new RectangleF(4,4+(maximum==0?0:value/(float)maximum*(length-8-h)),12,h);}
- public static void Paint(Graphics g,Rectangle bounds,RectangleF thumb,bool enabled,bool horizontal){g.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new SolidBrush(Theme.Raised))g.FillRectangle(b,bounds);if(bounds.Width<8||bounds.Height<8)return;var r=horizontal?new RectangleF(thumb.Y,thumb.X,thumb.Height,thumb.Width):thumb;using(var path=Theme.Round(r,5))using(var b=new SolidBrush(enabled?Color.FromArgb(155,143,173):Theme.Border))g.FillPath(b,path);}
+ public static void Paint(Graphics g,Rectangle bounds,RectangleF thumb,bool enabled,bool horizontal){g.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new SolidBrush(Theme.Raised))g.FillRectangle(b,bounds);if(bounds.Width<8||bounds.Height<8)return;var r=horizontal?new RectangleF(thumb.Y,thumb.X,thumb.Height,thumb.Width):thumb;using(var path=Theme.Round(r,5))using(var b=new SolidBrush(enabled?Color.FromArgb(148,168,190):Theme.Border))g.FillPath(b,path);}
 }
 class SoftScrollBar : Control {
  public bool Horizontal;public int Maximum,Page,Value;public event Action<int> Scrolled;bool dragging;float grab;
@@ -255,4 +255,16 @@ class ScrollFrame : Panel {
  }
  protected override void Dispose(bool disposing){if(disposing&&watcher!=null){watcher.ReleaseHandle();watcher=null;}base.Dispose(disposing);}
  sealed class Watcher : NativeWindow {readonly ScrollFrame owner;public Watcher(ScrollFrame frame,IntPtr handle){owner=frame;AssignHandle(handle);}protected override void WndProc(ref Message m){base.WndProc(ref m);if(m.Msg==0xF||m.Msg==0x5||m.Msg==0x115||m.Msg==0x114||m.Msg==0x20A||m.Msg==0x20E||m.Msg==0x100)owner.Schedule();}}
+}
+
+// Static, inexpensive scenery in the unused area beside the main actions.
+class AuroraLayout : TableLayoutPanel {
+ public AuroraLayout(){DoubleBuffered=true;BackColor=Theme.Background;SetStyle(ControlStyles.ResizeRedraw,true);}
+ protected override void OnPaintBackground(PaintEventArgs e){base.OnPaintBackground(e);if(Width<720||Height<70)return;var g=e.Graphics;var saved=g.Save();g.SmoothingMode=SmoothingMode.AntiAlias;
+ var area=new RectangleF(Width*.58f,Math.Max(8,Height-195),Width*.38f,100);g.SetClip(area);
+ using(var cloud=new GraphicsPath()){cloud.AddEllipse(area.X,area.Y,area.Width,area.Height);using(var glow=new PathGradientBrush(cloud)){glow.CenterColor=Color.FromArgb(48,Theme.Secondary);glow.SurroundColors=new[]{Color.FromArgb(0,Theme.Secondary)};g.FillPath(glow,cloud);}}
+ for(int band=0;band<5;band++)using(var ribbon=new GraphicsPath()){float y=area.Y+area.Height*.55f+band*4;ribbon.AddBezier(area.X+20,y+8,area.X+area.Width*.3f,y-32,area.X+area.Width*.6f,y+20,area.Right-20,y-18);using(var pen=new Pen(Color.FromArgb(18-band*2,Theme.Accent),24-band*3)){pen.StartCap=pen.EndCap=LineCap.Round;g.DrawPath(pen,ribbon);}}
+ var stars=new Random(41);for(int i=0;i<24;i++){float x=area.X+(float)stars.NextDouble()*area.Width,y=area.Y+(float)stars.NextDouble()*area.Height;float radius=i%7==0?1.5f:.8f;using(var b=new SolidBrush(Color.FromArgb(i%7==0?160:75,Theme.Star)))g.FillEllipse(b,x,y,radius*2,radius*2);if(i%11==0)using(var pen=new Pen(Color.FromArgb(80,Theme.Star))){g.DrawLine(pen,x-3,y+1,x+5,y+1);g.DrawLine(pen,x+1,y-3,x+1,y+5);}}
+ g.Restore(saved);
+ }
 }

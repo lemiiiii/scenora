@@ -273,7 +273,7 @@ class MainForm : StarForm {
         Icon=appIcon;
         Size=new Size(1220,800); MinimumSize=new Size(1100,700); StartPosition=Forms.FormStartPosition.CenterScreen;
         Font=new Font("Microsoft YaHei UI",10); BackColor=Theme.Background; ForeColor=Theme.Text;DoubleBuffered=true;
-        var layout=new Forms.TableLayoutPanel { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(32), RowCount=6, ColumnCount=1 };
+        var layout=new AuroraLayout { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(32), RowCount=6, ColumnCount=1 };
         foreach(int h in new[]{60,48,0,68,60,52}) layout.RowStyles.Add(new Forms.RowStyle(h==0?Forms.SizeType.Percent:Forms.SizeType.Absolute,h==0?100:h));
         Controls.Add(layout);
         var header=new Forms.TableLayoutPanel {Dock=Forms.DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Forms.Padding.Empty};
@@ -292,7 +292,7 @@ class MainForm : StarForm {
         heroTitle.Font=new Font(Font.FontFamily,13,FontStyle.Bold);heroTitle.Padding=new Forms.Padding(0,7,0,0);previewLayout.Controls.Add(hero,0,0);previewLayout.Controls.Add(heroTitle,0,1);previewLayout.Controls.Add(heroHint,0,2);previewCard.Controls.Add(previewLayout);hero.DoubleClick+=delegate{Safe(PlaySelected);};
         var libraryCard=new GlassPanel{Dock=Forms.DockStyle.Fill,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(10)};var libraryLabel=new Forms.Label {Text="我的壁纸",Dock=Forms.DockStyle.Top,Height=38,Padding=new Forms.Padding(8,4,0,0),Font=new Font(Font.FontFamily,12,FontStyle.Bold)};libraryCard.Controls.Add(list);libraryCard.Controls.Add(libraryLabel);libraryBody.Controls.Add(previewCard,0,0);libraryBody.Controls.Add(libraryCard,1,0);layout.Controls.Add(libraryBody,0,2);
         list.SelectedIndexChanged+=delegate { UpdateHeart();UpdateHero();selectedPath.Text=list.SelectedIndex>=0&&list.SelectedIndex<visibleEntries.Length?catalog.LocalPath(visibleEntries[list.SelectedIndex]):catalog.Videos; };
-        var buttons=new Forms.FlowLayoutPanel { Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,16,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
+        var buttons=new Forms.FlowLayoutPanel { BackColor=Color.Transparent, Dock=Forms.DockStyle.Fill, Padding=new Forms.Padding(0,16,0,0), WrapContents=false, Margin=Forms.Padding.Empty };
         buttons.Controls.Add(Button("下一张",delegate { Next(); }));
         buttons.Controls.Add(Button("刷新列表",delegate { ScanLocalFiles(); }));
         buttons.Controls.Add(favoriteButton);
@@ -327,7 +327,7 @@ class MainForm : StarForm {
         var lockInfo=new Forms.Label{AutoSize=true,MaximumSize=new Size(410,0),ForeColor=Theme.Muted,Margin=new Forms.Padding(0,12,0,0)};options.Controls.Add(lockInfo);
         settingsWindow.Controls.Add(new ScrollFrame(options));var settingsButton=new GearButton {Anchor=Forms.AnchorStyles.Right|Forms.AnchorStyles.Top};settingsButton.Click+=delegate {settingsWindow.ShowDialog(this);};settingsButton.Anchor=Forms.AnchorStyles.Top|Forms.AnchorStyles.Right;settingsButton.Location=new Point(ClientSize.Width-42,10);Controls.Add(settingsButton);settingsButton.BringToFront();
         FormClosed+=delegate {settingsWindow.Dispose();};
-        var favoriteBar=new Forms.FlowLayoutPanel {Dock=Forms.DockStyle.Fill,WrapContents=false,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(0,12,0,0)};
+        var favoriteBar=new Forms.FlowLayoutPanel {BackColor=Color.Transparent,Dock=Forms.DockStyle.Fill,WrapContents=false,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(0,12,0,0)};
         favoritesOnly.Text="只看喜欢"; favoritesOnly.AutoSize=true; favoritesOnly.CheckedChanged+=delegate { Safe(LoadFiles); };
         favoritesOnly.FlatStyle=Forms.FlatStyle.Flat;favoritesOnly.ForeColor=Theme.Accent;favoritesOnly.Margin=new Forms.Padding(0,8,0,12);
         favoriteButton.Click+=delegate { Safe(ToggleFavorite); };

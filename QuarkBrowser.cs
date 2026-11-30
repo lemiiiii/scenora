@@ -4,9 +4,26 @@ public sealed class QuarkBrowser: StarForm {
  static QuarkBrowser instance;static Control dispatcher;
  readonly WebView2 web=new WebView2 {Dock=DockStyle.Fill,DefaultBackgroundColor=Theme.Background,BackColor=Theme.Background};readonly Label state=new Label {Dock=DockStyle.Bottom,Height=34,Text="在夸克官方页面登录，成功后关闭此窗口即可；登录保存在拾景独立浏览器中。"};
  Task initialized;bool exiting,keepAlive;Action<int> progress;long expectedBytes;TaskCompletionSource<bool> download;string destination;CoreWebView2DownloadOperation activeDownload;
+ public static bool? Authenticated {get;private set;}
+ public static event Action AuthenticationChanged;
+ static Task authCheck;static DateTime authChecked=DateTime.MinValue;
+ readonly System.Windows.Forms.Timer authTimer=new System.Windows.Forms.Timer{Interval=5000};
+ public static Task RefreshAuthenticationAsync(bool force=false){if(authCheck!=null&&!authCheck.IsCompleted)return authCheck;if(!force&&(DateTime.UtcNow-authChecked).TotalSeconds<60)return Task.FromResult(0);return authCheck=CheckAuthentication();}
+ static async Task CheckAuthentication(){
+ QuarkBrowser browser=instance;bool owns=browser==null||browser.IsDisposed;if(owns)browser=new QuarkBrowser();
+ try{
+  var handle=browser.Handle;await browser.Ensure();
+  if(browser.IsDisposed||browser.download!=null)return;
+  // Only return a tri-state login result; account names, files and cookies stay in WebView.
+  string value=await browser.Evaluate("(async()=>{try{const r=await fetch('https://drive-pc.quark.cn/1/clouddrive/file/sort?pr=ucpro&fr=pc&pdir_fid=0&_page=1&_size=1&_fetch_total=0',{credentials:'include'});if(r.status===401)return 'signed-out';const j=await r.json();if(j.code===0&&j.data)return 'signed-in';if(/登录|login|unauthorized/i.test(j.message||''))return 'signed-out';return 'unknown';}catch(e){return 'unknown';}})()");
+  if(value=="signed-in")Authenticated=true;else if(value=="signed-out")Authenticated=false;
+ }catch{ /* A network error is not proof that the user signed out. */ }
+ finally{authChecked=DateTime.UtcNow;if(owns)browser.Dispose();if(AuthenticationChanged!=null)AuthenticationChanged();}
+ }
+ protected override void Dispose(bool disposing){if(disposing)authTimer.Dispose();base.Dispose(disposing);}
  public static void Initialize(Control main){dispatcher=main;}
  public static void OpenLogin(){if(instance==null||instance.IsDisposed)instance=new QuarkBrowser();instance.Show();instance.Activate();}
- public QuarkBrowser(){Text="拾景 · 登录夸克";Width=1060;Height=760;StartPosition=FormStartPosition.CenterScreen;Controls.Add(web);Controls.Add(state);Shown+=async delegate{try{await Ensure();}catch(Exception e){state.Text=e.Message;}};FormClosing+=delegate(object s,FormClosingEventArgs e){if(!exiting&&keepAlive&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};}
+ public QuarkBrowser(){authTimer.Tick+=async delegate{if(Visible)await RefreshAuthenticationAsync(true);};VisibleChanged+=delegate{if(Visible)authTimer.Start();else authTimer.Stop();};Text="拾景 · 登录夸克";Width=1060;Height=760;StartPosition=FormStartPosition.CenterScreen;Controls.Add(web);Controls.Add(state);Shown+=async delegate{try{await Ensure();}catch(Exception e){state.Text=e.Message;}};FormClosing+=async delegate(object s,FormClosingEventArgs e){if(!exiting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();await RefreshAuthenticationAsync(true);if(!keepAlive&&!IsDisposed){exiting=true;Close();}}};}
  Task Ensure(){return initialized??(initialized=Start());}
  async Task Start(){var env=await CoreWebView2Environment.CreateAsync(null,@"E:\ShijingWallpapers\quark-profile");await web.EnsureCoreWebView2Async(env);web.CoreWebView2.NewWindowRequested+=delegate(object s,CoreWebView2NewWindowRequestedEventArgs e){e.Handled=true;Uri u;if(Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.Scheme=="https"&&(u.Host=="quark.cn"||u.Host.EndsWith(".quark.cn")))web.CoreWebView2.Navigate(e.Uri);};web.CoreWebView2.DownloadStarting+=OnDownload;var navigation=new TaskCompletionSource<bool>();EventHandler<CoreWebView2NavigationCompletedEventArgs> handler=delegate(object sender,CoreWebView2NavigationCompletedEventArgs e){navigation.TrySetResult(e.IsSuccess);};web.CoreWebView2.NavigationCompleted+=handler;web.CoreWebView2.Navigate("https://pan.quark.cn/");try{if(await Task.WhenAny(navigation.Task,Task.Delay(30000))!=navigation.Task||!await navigation.Task)throw new IOException("夸克页面加载失败，请重新打开登录窗口。");}finally{web.CoreWebView2.NavigationCompleted-=handler;}}
  void OnDownload(object sender,CoreWebView2DownloadStartingEventArgs e){if(download==null){return;}e.Handled=true;e.ResultFilePath=destination;var completion=download;var operation=e.DownloadOperation;activeDownload=operation;operation.BytesReceivedChanged+=delegate{if(progress!=null)progress((int)Math.Min(100,operation.BytesReceived*100/Math.Max(1,expectedBytes)));};operation.StateChanged+=delegate{if(operation.State==CoreWebView2DownloadState.Completed)completion.TrySetResult(true);else if(operation.State==CoreWebView2DownloadState.Interrupted)completion.TrySetException(new IOException("夸克下载中断："+operation.InterruptReason));};}

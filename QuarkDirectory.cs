@@ -262,7 +262,12 @@ class QuarkDirectoryForm : StarForm {
         var toolbar=new Forms.TableLayoutPanel{Dock=Forms.DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Forms.Padding.Empty};toolbar.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,100));toolbar.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Absolute,236));var bar=new Forms.FlowLayoutPanel {Dock=Forms.DockStyle.Fill,WrapContents=false,Margin=Forms.Padding.Empty,Padding=new Forms.Padding(0,8,0,0)};toolbar.Controls.Add(bar,0,0);
         up.Text="上一级";refresh.Text="刷新";home.Text=shareId==QuarkSources.NewShare||initialFolder==QuarkDirectoryClient.LibraryId?"来源首页":"每日更新";preview.Text="查看预览";download.Text="下载壁纸";((SoftButton)download).Accent=true;
         foreach(var b in new[]{up,refresh,home,preview,download}){b.Width=88;b.Height=40;bar.Controls.Add(b);}
-        var login=new SoftButton {Text="登录夸克",Width=88,Height=40};login.Click+=delegate{QuarkBrowser.OpenLogin();};bar.Controls.Add(login);
+        var login=new SoftButton {Text="登录夸克",Width=88,Height=40,Visible=QuarkBrowser.Authenticated==false};login.Click+=delegate{QuarkBrowser.OpenLogin();};bar.Controls.Add(login);
+        Action updateLogin=delegate{if(!IsDisposed)login.Visible=QuarkBrowser.Authenticated!=true;};
+        QuarkBrowser.AuthenticationChanged+=updateLogin;
+        VisibleChanged+=async delegate{if(Visible){await QuarkBrowser.RefreshAuthenticationAsync();updateLogin();}};
+        Disposed+=delegate{QuarkBrowser.AuthenticationChanged-=updateLogin;};
+
         var searchBar=new Forms.TableLayoutPanel{Dock=Forms.DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Forms.Padding.Empty};searchBar.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Absolute,52));searchBar.ColumnStyles.Add(new Forms.ColumnStyle(Forms.SizeType.Percent,100));searchBar.Controls.Add(new Forms.Label {Text="筛选",Dock=Forms.DockStyle.Top,Height=40,Margin=new Forms.Padding(0,8,0,0),TextAlign=ContentAlignment.MiddleLeft,ForeColor=Theme.Muted},0,0);search.Dock=Forms.DockStyle.Fill;search.AccessibleName="筛选当前目录文件";search.BackColor=Theme.Raised;search.ForeColor=Theme.Text;search.BorderStyle=Forms.BorderStyle.FixedSingle;search.Margin=new Forms.Padding(0,17,0,0);searchBar.Controls.Add(search,1,0);toolbar.Controls.Add(searchBar,1,0);layout.Controls.Add(toolbar,0,0);
         breadcrumb.Dock=Forms.DockStyle.Fill;layout.Controls.Add(breadcrumb,0,1);
         list.Dock=Forms.DockStyle.Fill;list.View=Forms.View.Details;list.FullRowSelect=true;list.MultiSelect=false;list.HideSelection=false;list.BackColor=Theme.Surface;list.ForeColor=ForeColor;list.BorderStyle=Forms.BorderStyle.None;
