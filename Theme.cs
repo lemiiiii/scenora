@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -167,7 +167,7 @@ public class StarForm : Form {
   base.WndProc(ref m);
  }
  public StarForm(){DoubleBuffered=true;BackColor=Theme.Background;ForeColor=Theme.Text;Font=new Font("Microsoft YaHei UI",10);SetStyle(ControlStyles.ResizeRedraw,true);}
- protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(TopLevel)try{int dark=0;DwmSetWindowAttribute(Handle,20,ref dark,4);int color=ColorTranslator.ToWin32(Theme.Background);DwmSetWindowAttribute(Handle,35,ref color,4);}catch{}}
+ protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(TopLevel)try{int dark=0;DwmSetWindowAttribute(Handle,20,ref dark,4);int color=ColorTranslator.ToWin32(Color.White);DwmSetWindowAttribute(Handle,35,ref color,4);}catch{}}
  protected override void SetVisibleCore(bool value){if(value)ThemeTree(this);base.SetVisibleCore(value);}
  protected override void OnLoad(EventArgs e){ThemeTree(this);base.OnLoad(e);}
  static void ThemeTree(Control root){foreach(Control c in root.Controls){if(c is Form)continue;
