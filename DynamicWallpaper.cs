@@ -52,11 +52,20 @@ static class DesktopHost {
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int height, uint flags);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+    [StructLayout(LayoutKind.Sequential)] struct WindowRect {public int Left,Top,Right,Bottom;}
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out WindowRect rect);
     [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref Point p);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll", SetLastError=true)] static extern bool SetLayeredWindowAttributes(IntPtr h, uint colorKey, byte alpha, uint flags);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint command);
     public static void KeepBehindIcons(IntPtr child, IntPtr host) {
+        if(child==IntPtr.Zero||host==IntPtr.Zero||!IsWindow(child)||GetParent(child)!=host)return;
+        // Recover external moves/resizes without repainting a correctly positioned surface.
+        WindowRect actual;Rectangle screen=Forms.Screen.PrimaryScreen.Bounds;
+        if(GetWindowRect(child,out actual)&&(actual.Left!=screen.Left||actual.Top!=screen.Top||actual.Right!=screen.Right||actual.Bottom!=screen.Bottom)){
+            Point origin=new Point(screen.Left,screen.Top);
+            if(ScreenToClient(host,ref origin))SetWindowPos(child,IntPtr.Zero,origin.X,origin.Y,screen.Width,screen.Height,0x0014);
+        }
         IntPtr view=FindWindowEx(host,IntPtr.Zero,"SHELLDLL_DefView",null);
         if(view!=IntPtr.Zero && GetWindow(child,3)!=view)
             SetWindowPos(child,view,0,0,0,0,0x0013);
@@ -165,7 +174,7 @@ class Player : IDisposable {
         ReleaseVideo();string exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"runtime","mpv.exe");
         if(!File.Exists(exe))throw new FileNotFoundException("缺少 runtime/mpv.exe",exe);
         process=new Process {StartInfo=new ProcessStartInfo {FileName=exe,UseShellExecute=false,CreateNoWindow=true,
-            Arguments="--no-config --idle=yes --force-window=yes --show-in-taskbar=no --taskbar-progress=no --focus-on=never --auto-window-resize=no --no-audio --loop-file=inf --image-display-duration=inf --no-osc --no-border --input-default-bindings=no --input-vo-keyboard=no --vo=gpu --gpu-api=d3d11 --d3d11-flip=no --hwdec=auto-safe --video-unscaled=no --panscan=1 --keepaspect=yes --video-align-x=0 --video-align-y=0 --cache=no --demuxer-max-bytes=32MiB --demuxer-max-back-bytes=0 --title=Shijing-Video --input-ipc-server=\\\\.\\pipe\\"+pipeName
+            Arguments="--no-config --idle=yes --force-window=yes --show-in-taskbar=no --taskbar-progress=no --focus-on=never --auto-window-resize=no --no-audio --loop-file=inf --image-display-duration=inf --no-osc --no-border --window-dragging=no --input-builtin-dragging=no --input-cursor=no --input-cursor-passthrough=yes --input-default-bindings=no --input-vo-keyboard=no --vo=gpu --gpu-api=d3d11 --d3d11-flip=no --hwdec=auto-safe --video-unscaled=no --panscan=1 --keepaspect=yes --video-align-x=0 --video-align-y=0 --cache=no --demuxer-max-bytes=32MiB --demuxer-max-back-bytes=0 --title=Shijing-Video --input-ipc-server=\\\\.\\pipe\\"+pipeName
         }};
         try{process.Start();rendererLifetime.Attach(process);var wait=Stopwatch.StartNew();
             while(wait.ElapsedMilliseconds<5000){if(disposed)throw new OperationCanceledException();process.Refresh();if(process.HasExited)throw new IOException("视频渲染器启动失败");if(process.MainWindowHandle!=IntPtr.Zero)break;await Task.Delay(30);}

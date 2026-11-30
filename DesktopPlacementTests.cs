@@ -1,0 +1,7 @@
+using System;using System.Drawing;using System.Runtime.InteropServices;using System.Windows.Forms;
+class DesktopPlacementTests {
+ [StructLayout(LayoutKind.Sequential)] struct Rect {public int Left,Top,Right,Bottom;}
+ [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out Rect r);
+ static void Verify(Control child){Rect r;if(!GetWindowRect(child.Handle,out r))throw new Exception("No child bounds");var screen=Screen.PrimaryScreen.Bounds;if(r.Left!=screen.Left||r.Top!=screen.Top||r.Right!=screen.Right||r.Bottom!=screen.Bottom)throw new Exception("Surface is not aligned to primary display");}
+ [STAThread]static void Main(){try{DesktopHost.SetProcessDPIAware();using(var host=new Form{Location=new Point(120,90),Size=new Size(300,200),StartPosition=FormStartPosition.Manual,ShowInTaskbar=false})using(var child=new Panel{Bounds=new Rectangle(30,40,160,90)}){host.Controls.Add(child);var handle=host.Handle;var childHandle=child.Handle;DesktopHost.KeepBehindIcons(childHandle,handle);Verify(child);Console.WriteLine("PASS recovers displaced and undersized child using parent coordinates");child.SetBounds(55,65,210,110);DesktopHost.KeepBehindIcons(childHandle,handle);Verify(child);Console.WriteLine("PASS recovers repeated external movement");DesktopHost.KeepBehindIcons(childHandle,handle);Verify(child);Console.WriteLine("PASS already aligned surface remains aligned");DesktopHost.KeepBehindIcons(IntPtr.Zero,handle);Console.WriteLine("PASS ignores invalid surface");}}catch(Exception e){Console.WriteLine(e);Environment.ExitCode=1;}}
+}
