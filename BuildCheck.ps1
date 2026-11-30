@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][ValidateSet('ScrollbarTests','DesktopPlacementTests','UiAppearanceTests','CatalogTests','RendererLifetimeChecks','NavigationChecks','PreviewChecks','UnlikeChecks','WorkshopDownloadTests','FavoriteSharingTests','SourceLibraryTests','RandomWallpaperTests','LockScreenTests')][string]$Name)
+param([Parameter(Mandatory=$true)][ValidateSet('QuarkPackageTests','ScrollbarTests','DesktopPlacementTests','UiAppearanceTests','CatalogTests','RendererLifetimeChecks','NavigationChecks','PreviewChecks','UnlikeChecks','WorkshopDownloadTests','FavoriteSharingTests','SourceLibraryTests','RandomWallpaperTests','LockScreenTests')][string]$Name)
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {

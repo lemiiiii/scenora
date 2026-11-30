@@ -92,8 +92,45 @@ public sealed class QuarkDirectoryClient : IDisposable {
             return address;
         }
     }
+    // The public share H5 endpoint can return the original package, without an account
+    // or exporting browser cookies. Keep URL resolution separate from the CDN session.
+    public async Task<string> PackageOriginalUrlAsync(QuarkEntry entry,CancellationToken cancel) {
+        if(!entry.IsPackage||string.IsNullOrEmpty(token))throw new IOException("请先刷新 MPKG 所在目录。");
+        string url="https://drive.quark.cn/1/clouddrive/share/sharepage/rich_text/preview?pr=ucpro&fr=h5&pwd_id="+ShareId+"&stoken="+Uri.EscapeDataString(token)+"&fid="+Uri.EscapeDataString(entry.fid)+"&fid_token="+Uri.EscapeDataString(entry.share_fid_token??"");
+        using(var request=new HttpRequestMessage(HttpMethod.Get,url)) {
+            request.Headers.Referrer=new Uri("https://vt.quark.cn/");
+            request.Headers.TryAddWithoutValidation("Origin","https://vt.quark.cn");
+            request.Headers.TryAddWithoutValidation("x-clouddrive-st","null");
+            request.Headers.TryAddWithoutValidation("User-Agent","Mozilla/5.0");
+            using(var response=await http.SendAsync(request,cancel)) {
+                response.EnsureSuccessStatusCode();
+                return ParsePackageOriginalUrl(await response.Content.ReadAsStringAsync(),entry);
+            }
+        }
+    }
+    internal static string ParsePackageOriginalUrl(string text,QuarkEntry entry) {
+        var result=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(text);
+        object code,data;
+        if(result==null||!result.TryGetValue("code",out code)||Convert.ToInt32(code)!=0||!result.TryGetValue("data",out data))throw new IOException("夸克未提供此文件的原包直链。");
+        var record=data as Dictionary<string,object>;object fid,size,address;
+        if(record==null||!record.TryGetValue("fid",out fid)||Convert.ToString(fid)!=entry.fid||!record.TryGetValue("size",out size)||Convert.ToInt64(size)!=entry.size||entry.size<=0)throw new IOException("原包信息与目录不符，未下载。");
+        Uri uri;
+        if(!record.TryGetValue("download_url",out address)||!Uri.TryCreate(Convert.ToString(address),UriKind.Absolute,out uri)||uri.Scheme!="https"||!uri.Host.EndsWith(".quark.cn",StringComparison.OrdinalIgnoreCase)||!string.IsNullOrEmpty(uri.UserInfo))throw new IOException("原包下载地址无效。");
+        return uri.AbsoluteUri;
+    }
     public async Task DownloadFileAsync(QuarkEntry entry,string path,CancellationToken cancel,Func<CancellationToken,Task> wait,Action<int> progress) {
-        if(entry.IsPackage){await QuarkBrowser.DownloadAsync(entry,token,path,cancel,progress,ShareId);return;}
+        if(entry.IsPackage){
+            string packageUrl=null;
+            try {packageUrl=await PackageOriginalUrlAsync(entry,cancel);}
+            catch(IOException) {cancel.ThrowIfCancellationRequested();}
+            catch(HttpRequestException) {cancel.ThrowIfCancellationRequested();}
+            if(packageUrl==null){await QuarkBrowser.DownloadAsync(entry,token,path,cancel,progress,ShareId);return;}
+            using(var transfer=new HttpClient(new HttpClientHandler {UseCookies=false}) {Timeout=Timeout.InfiniteTimeSpan}) {
+                transfer.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent","Mozilla/5.0");
+                await IdleUpdater.DownloadOriginalAsync(packageUrl,path,entry.size,cancel,wait,progress,transfer,null,false);
+            }
+            return;
+        }
         string url=await OriginalUrlAsync(entry,cancel);
         // The file-list md5 can differ from the object served by Quark. Verify the CDN ETag instead.
         await IdleUpdater.DownloadOriginalAsync(url,path,entry.size,cancel,wait,progress,http,hash=>entry.download_md5=hash);

@@ -62,12 +62,12 @@ public sealed class IdleUpdater : IDisposable {
             try {await Task.Run(()=>store.ReplaceBatch(chosen,staging),cancel);}finally{RandomWallpaperDownloads.BatchGate.Release();}
         }} finally {foreach(string path in Directory.GetFiles(staging)){if(Path.GetExtension(path)==".part"||CatalogStore.IsVideoPath(path))try{File.Delete(path);}catch(IOException){}}}
     }
-    public static async Task DownloadOriginalAsync(string url,string path,long expected,CancellationToken cancel,Func<CancellationToken,Task> wait,Action<int> progress,HttpClient session=null,Action<string> verifiedHash=null) {
+    public static async Task DownloadOriginalAsync(string url,string path,long expected,CancellationToken cancel,Func<CancellationToken,Task> wait,Action<int> progress,HttpClient session=null,Action<string> verifiedHash=null,bool sendReferrer=true) {
         // A failed transfer restarts next time; existing library remains intact.
         using(var owned=session==null?new HttpClient {Timeout=Timeout.InfiniteTimeSpan}:null) {
         var http=session??owned;
         using(var request=new HttpRequestMessage(HttpMethod.Get,url)) {
-            request.Headers.Referrer=new Uri("https://pan.quark.cn/");
+            if(sendReferrer)request.Headers.Referrer=new Uri("https://pan.quark.cn/");
             using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel)) {
                 timeout.CancelAfter(TimeSpan.FromSeconds(45));
                 using(var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token)) {
