@@ -45,11 +45,29 @@ class ExplorerForm : StarForm {
   var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));shell.RowStyles.Add(new RowStyle(SizeType.Absolute,112));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));Controls.Add(shell);
   var header=new StarBanner{Dock=DockStyle.Fill,Margin=Padding.Empty};header.Controls.Add(new Label{Text="探索壁纸",Location=new Point(20,4),AutoSize=true,Font=new Font(Font.FontFamily,19,FontStyle.Bold)});var track=new LibraryTabTrack{Location=new Point(20,48),Size=new Size(620,48)};header.Controls.Add(track);shell.Controls.Add(header,0,0);shell.Controls.Add(contentHost,0,1);
   string[] titles={"创意工坊","精选与私藏壁纸","原动态壁纸库"};string[] sources={"steam",QuarkSources.NewShare,QuarkSources.DefaultShare};
-  for(int i=0;i<titles.Length;i++){int index=i;var page=new Panel{Dock=DockStyle.Fill,Tag=sources[i],Text=titles[i],BackColor=Theme.Background,Visible=i==0};libraryPages.Add(page);contentHost.Controls.Add(page);
+  for(int i=0;i<titles.Length;i++){int index=i;var page=new Panel{Dock=DockStyle.Fill,Tag=sources[i],Text=titles[i],BackColor=Theme.Background,Visible=i==0};libraryPages.Add(page);if(i==0)contentHost.Controls.Add(page);
    var button=new LibraryTabButton{Text=titles[i],Glyph=i,Selected=i==0,Location=new Point(4+i*204,4),Size=new Size(204,40),TabIndex=i,AccessibleName=titles[i]};button.Click+=delegate{SelectLibrary(index);};button.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.KeyCode==Keys.Left||e.KeyCode==Keys.Right){int next=(index+(e.KeyCode==Keys.Left?2:1))%3;SelectLibrary(next);selectors[next].Focus();e.Handled=true;e.SuppressKeyPress=true;}};selectors.Add(button);track.Controls.Add(button);
   }Shown+=delegate{SelectLibrary(0);};
  }
- void SelectLibrary(int index){selectedLibrary=index;for(int i=0;i<libraryPages.Count;i++){libraryPages[i].Visible=i==index;selectors[i].Selected=i==index;selectors[i].AccessibleDescription=i==index?"当前壁纸库":"切换到此壁纸库";selectors[i].Invalidate();}libraryPages[index].BringToFront();ShowLibrary();}
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int message,IntPtr w,IntPtr l);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool RedrawWindow(IntPtr h,IntPtr rectangle,IntPtr region,uint flags);
+ void SelectLibrary(int index){
+  if(index<0||index>=libraryPages.Count)return;
+  if(selectedLibrary==index&&pages.ContainsKey(libraryPages[index]))return;
+  bool redraw=contentHost.IsHandleCreated;
+  if(redraw)SendMessage(contentHost.Handle,0x000B,IntPtr.Zero,IntPtr.Zero);
+  contentHost.SuspendLayout();
+  try{
+   // Keep cached pages alive, but detach their native child windows from the
+   // active host. A late directory response cannot repaint the previous tab.
+   foreach(var page in libraryPages)page.Visible=false;
+   contentHost.Controls.Clear();selectedLibrary=index;ShowLibrary();
+   var target=libraryPages[index];contentHost.Controls.Add(target);target.Visible=true;target.BringToFront();
+   for(int i=0;i<selectors.Count;i++){selectors[i].Selected=i==index;selectors[i].AccessibleDescription=i==index?"当前壁纸库":"切换到此壁纸库";selectors[i].Invalidate();}
+  }finally{contentHost.ResumeLayout(true);if(redraw){SendMessage(contentHost.Handle,0x000B,new IntPtr(1),IntPtr.Zero);RedrawWindow(contentHost.Handle,IntPtr.Zero,IntPtr.Zero,0x0185);}}
+ }
+ protected override void Dispose(bool disposing){if(disposing)foreach(var page in libraryPages)if(!page.IsDisposed)page.Dispose();base.Dispose(disposing);}
+
  void ShowLibrary(){var tab=libraryPages[selectedLibrary];if(pages.ContainsKey(tab))return;string share=(string)tab.Tag;Form content;
   var pageLayout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=share=="steam"?1:2,Margin=Padding.Empty,BackColor=Theme.Background};pageLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));tab.Controls.Add(pageLayout);
   if(share=="steam")content=new WorkshopForm(Icon);

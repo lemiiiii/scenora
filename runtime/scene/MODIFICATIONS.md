@@ -47,3 +47,8 @@
 - `scenora-health.js` (new) and `demo.html`: expose a load-time structural check against a compact list of original major image layers and loaded textures; no brightness threshold, screen captures or extra continuous rendering. This is a conservative diagnostic heuristic, not proof of visual fidelity.
 - `demo.html`: original-effects mode bypasses Scenora cleaning, extra time-variant selection and UI/background-effect suppression. Host waits for healthy content before reveal, stores bounded local diagnostics and retains the prior scene on failure.
 - Tests live in `SceneHealthTests.cjs`, `SceneOverlayTests.cjs`, `SceneTimeTests.mjs`, `SceneThumbnailTests.cs`, `SceneSwitchTests.cs`, `SceneRecoveryTests.cs` and `SceneSafetyTests.cs`; `SceneRegression.ps1` runs the portable cases and optionally local package checks.
+## 2026-12-01 — Scenora MPKG preview gaps
+
+- `scenora-clean.js`: explicitly named audio-bar utility solid/composition layers are removable widgets, not protected artwork images. Unnamed solids and artwork-bearing parents remain intact.
+- `demo.html`, `bundle.js`, `we-scene-bundle.js`, `core/we-scene-bundle.js`: fullscreen positioning fallback is restricted to root layers with authored origin scripts. Static background fragments retain their authored placement, preventing uncovered clear-color strips. Original-effects mode disables this fallback.
+- Added regressions for utility backplates and authored background positions; verified the local MPKG titled `4` through actual rendering and regenerated its thumbnail.

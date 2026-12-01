@@ -32,7 +32,7 @@
       if (typeof user === 'string' && hiddenProperties.has(user)) return true;
       const name = String(o.name || '').replace(/(?:无|有|不带|带)水印(?:版)?/g, '');
       // Image overlays require an exact component label, not a substring in a title.
-      if (o.image) return /^(?:水印|广告|watermark|logo)$/i.test(name.trim());
+      if (o.image && !/^models\/util\/(?:solidlayer|composelayer)\.json$/i.test(o.image)) return /^(?:水印|广告|watermark|logo)$/i.test(name.trim());
       return widget.test(name);
     };
     for (const o of objects) if (isWidget(o) && o.id != null) removed.add(o.id);

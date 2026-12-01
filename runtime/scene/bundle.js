@@ -2711,6 +2711,7 @@ export function applyScriptedFullscreenFallback(scene, opts = {}) {
   const alignZero = opts.alignZero === true
   for (const l of scene.layers) {
     if (!l || !l.size || !l.scale || !l.origin) continue
+    if (opts.scriptedIds && !opts.scriptedIds.has(l.id)) { out.skipped++; continue }
     const w = Number(l.size[0]) * Number(l.scale[0])
     const h = Number(l.size[1]) * Number(l.scale[1])
     if (!(w >= CW * 0.85) || !(h >= CH * 0.85)) { out.skipped++; continue }   // 旧口径不变：只管近整屏层

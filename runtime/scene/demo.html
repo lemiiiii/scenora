@@ -8082,6 +8082,8 @@ function loadScene() {
   {
     try {
       const __fb = lib.applyScriptedFullscreenFallback(scene, {
+        // Authored static background fragments must never be recentered independently.
+        scriptedIds: new Set(new URLSearchParams(location.search).get('original') === '1' ? [] : scriptRawObjects.filter(o => o.parent == null && typeof o.origin?.script === 'string').map(o => o.id)),
         alignZero: new URLSearchParams(location.search).get('align') === '0',
         canvasW: cv.width, canvasH: cv.height,
       })

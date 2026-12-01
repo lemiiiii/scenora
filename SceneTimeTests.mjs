@@ -16,3 +16,11 @@ import fs from 'node:fs';const src=fs.readFileSync('runtime/scene/bundle.js','ut
 for(const p of ['runtime/scene/we-scene-bundle.js','runtime/scene/core/we-scene-bundle.js'])assert.equal(block(fs.readFileSync(p,'utf8')),block(src));
 console.log('PASS browser and source renderer implementations match');
 
+import {applyScriptedFullscreenFallback} from './runtime/scene/bundle.js';
+const fragment={id:124,parent:149,size:[3840,1688],scale:[1,1,1],origin:[1921,555,0],alignment:'center'};
+const position=fragment.origin.slice();
+applyScriptedFullscreenFallback({general:{orthogonalprojection:{width:3840,height:1920}},layers:[fragment]},{scriptedIds:new Set()});
+assert.deepEqual(fragment.origin,position);
+const brokenScript={id:2,size:[3840,2160],scale:[1,1,1],origin:[9000,9000,0]};
+assert.equal(applyScriptedFullscreenFallback({general:{orthogonalprojection:{width:3840,height:2160}},layers:[brokenScript]},{scriptedIds:new Set([2])}).recentered,1);
+console.log('PASS static background fragments retain authored position; opted-in scripted layers recover');

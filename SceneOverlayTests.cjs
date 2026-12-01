@@ -41,3 +41,10 @@ assert.deepEqual(mixedResult.objects.map(o=>o.id),[1,2,4,5,6]);
 assert(!mixedResult.objects.some(o=>'text' in o));
 assert('text' in mixed.objects[4]);
 console.log('PASS shared groups, unknown-size artwork, and text parents preserve artwork transforms');
+const utility={general:{orthogonalprojection:{width:1920,height:1080}},objects:[
+{id:1,name:'音频条1',image:'models/util/solidlayer.json',size:'1000 256'},
+{id:2,name:'音频条2',image:'models/util/composelayer.json',size:'1000 256'},
+{id:3,name:'窗户',image:'models/window.json',size:'1920 850'},
+{id:4,name:'纯色',image:'models/util/solidlayer.json',size:'1000 256'}]};
+assert.deepEqual(clean(utility).objects.map(o=>o.id),[3,4]);
+console.log('PASS utility audio backplates removed without deleting artwork or unnamed solid geometry');
