@@ -60,6 +60,7 @@ public class CatalogStore {
     }
     public void SetFavorite(string id,bool favorite){Locked(delegate {var c=ReadUnlocked();var entry=c.Entries.Single(e=>e.Id==id);if(entry.Favorite!=favorite||favorite&&entry.Disliked){entry.Favorite=favorite;if(favorite)entry.Disliked=false;Save(c);}return true;});}
     public void ToggleFavorite(string id) { Locked(delegate { var c=ReadUnlocked(); var e=c.Entries.Single(x=>x.Id==id); e.Favorite=!e.Favorite;if(e.Favorite)e.Disliked=false; Save(c); return true; }); }
+    public void SetDisliked(string id,bool disliked){Locked(delegate{var c=ReadUnlocked();var e=c.Entries.Single(x=>x.Id==id);e.Disliked=disliked;if(disliked)e.Favorite=false;Save(c);return true;});}
     public void ToggleDisliked(string id){Locked(delegate{var c=ReadUnlocked();var e=c.Entries.Single(x=>x.Id==id);e.Disliked=!e.Disliked;if(e.Disliked)e.Favorite=false;Save(c);return true;});}
     public static bool IsDisliked(WallpaperCatalog c,WallpaperEntry incoming){return c.Entries.Any(e=>e.Disliked&&(e.Id==incoming.Id||!string.IsNullOrEmpty(incoming.SourceKey)&&e.SourceKey==incoming.SourceKey));}
     void ReleaseIfPlaying(string path) {

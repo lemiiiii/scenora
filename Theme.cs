@@ -128,12 +128,12 @@ class LibraryTabButton : Button {
  protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;var bounds=new RectangleF(1,1,Width-3,Height-4);
   if(Selected){using(var shadow=Theme.Round(new RectangleF(1,3,bounds.Width,bounds.Height),10))using(var b=new SolidBrush(Color.FromArgb(205,216,224)))g.FillPath(b,shadow);}
   if(Selected||hover||pressed)using(var path=Theme.Round(bounds,10)){using(var b=new SolidBrush(pressed?Color.FromArgb(198,218,234):Selected?Theme.Selection:Theme.Raised))g.FillPath(b,path);if(Selected)using(var pen=new Pen(Theme.Border))g.DrawPath(pen,path);}
-  Color ink=Selected?Theme.Text:Theme.Muted;using(var font=new Font(Font,Selected?FontStyle.Bold:FontStyle.Regular)){int textWidth=TextRenderer.MeasureText(Text,font).Width;float left=(Width-textWidth-28)/2f;float y=(Height-18)/2f;
+  Color ink=Selected?Theme.Text:Theme.Muted;using(var font=new Font(Font,Selected?FontStyle.Bold:FontStyle.Regular)){int textWidth=TextRenderer.MeasureText(Text,font).Width;float left=(Width-textWidth-(Glyph<0?0:28))/2f;float y=(Height-18)/2f;
    using(var pen=new Pen(ink,1.5f)){pen.LineJoin=LineJoin.Round;
     if(Glyph==0){for(int row=0;row<2;row++)for(int col=0;col<2;col++)using(var square=Theme.Round(new RectangleF(left+col*9,y+row*9,6,6),1.4f))g.DrawPath(pen,square);}
     else if(Glyph==1){g.DrawLines(pen,new[]{new PointF(left+8,y),new PointF(left+10.5f,y+5.5f),new PointF(left+16,y+8),new PointF(left+10.5f,y+10.5f),new PointF(left+8,y+16),new PointF(left+5.5f,y+10.5f),new PointF(left,y+8),new PointF(left+5.5f,y+5.5f),new PointF(left+8,y)});}
-    else{g.DrawLines(pen,new[]{new PointF(left,y+4),new PointF(left,y+1),new PointF(left+6,y+1),new PointF(left+9,y+4),new PointF(left+17,y+4),new PointF(left+17,y+15),new PointF(left,y+15),new PointF(left,y+4),new PointF(left+17,y+4)});}
-   }TextRenderer.DrawText(g,Text,font,new Rectangle((int)left+26,0,Width-(int)left-26,Height-2),ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+    else if(Glyph>=0){g.DrawLines(pen,new[]{new PointF(left,y+4),new PointF(left,y+1),new PointF(left+6,y+1),new PointF(left+9,y+4),new PointF(left+17,y+4),new PointF(left+17,y+15),new PointF(left,y+15),new PointF(left,y+4),new PointF(left+17,y+4)});}
+   }TextRenderer.DrawText(g,Text,font,new Rectangle((int)left+(Glyph<0?0:26),0,Width-(int)left-(Glyph<0?0:26),Height-2),ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
   }
  }
 }
