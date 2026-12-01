@@ -1,4 +1,4 @@
-﻿using System;using System.IO;using System.Linq;using System.Collections.Generic;using System.Threading;
+using System;using System.IO;using System.Linq;using System.Collections.Generic;using System.Threading;
 class SourceLibraryTests {
  static void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
  static void Main(string[] args){
@@ -9,6 +9,7 @@ class SourceLibraryTests {
   var portrait=new[]{new QuarkEntry{fid="portrait",file_name="竖屏动态壁纸素材",dir=true},new QuarkEntry{fid="normal",file_name="横屏动态壁纸素材",dir=true},new QuarkEntry{fid="video",file_name="竖屏动态壁纸素材.mp4"}};
   Check(QuarkSources.Visible(QuarkSources.DefaultShare,QuarkDirectoryClient.LibraryId,portrait).Select(e=>e.fid).SequenceEqual(new[]{"normal","video"}),"legacy source hides portrait folder without filtering individual files");
   Check(QuarkSources.Visible(QuarkSources.NewShare,"child",portrait).Count==3,"other source is unaffected by portrait folder exclusion");
+  Check(QuarkSources.Visible(QuarkSources.NewShare,"private",new[]{new QuarkEntry{fid="time",file_name="随时间变化壁纸",dir=true},new QuarkEntry{fid="normal",file_name="普通壁纸",dir=true}}).Single().fid=="normal","private source excludes time-changing folder through shared browser and random filter");
   string key=QuarkSources.SourceKey(QuarkSources.NewShare,"abcd");Check(key!="abcd"&&QuarkSources.FileId(key,QuarkSources.NewShare)=="abcd","new share file keys cannot collide with old source");bool rejected=false;try{QuarkSources.FileId(key,QuarkSources.DefaultShare);}catch(IOException){rejected=true;}Check(rejected,"reject mismatched share and file ID");
   var entry=new WallpaperEntry{Id=new string('a',64),FileName=new string('a',64)+".png",Title="新来源图片",SourceKey=key,SourceUrl=QuarkSources.Url(QuarkSources.NewShare,QuarkSources.VisibleRoots[0]),Favorite=true};int skipped;var restored=FavoriteShareCode.Decode(FavoriteShareCode.Encode(new[]{entry},out skipped)).Single();Check(skipped==0&&restored.SourceUrl==entry.SourceUrl&&restored.SourceKey==key&&FavoriteRestore.QuarkFolder(restored)==QuarkSources.VisibleRoots[0],"favorites sharing and recovery retain new source");
   if(args.Length==3&&args[0]=="--resolve"){using(var client=new QuarkDirectoryClient(args[1])){int reports=0;var route=QuarkPathIndex.ResolveAsync(client,args[2],CancellationToken.None,s=>{if(reports++%20==0)Console.WriteLine(s);}).GetAwaiter().GetResult();Check(route.Count>1&&route.Last().Key==args[2],"full source path resolved to requested folder");Console.WriteLine(string.Join(" / ",route.Select(e=>e.Value)));Check(QuarkPathIndex.CachedRoute(args[1],args[2]).SequenceEqual(route),"source route persisted for instant reopening");}}

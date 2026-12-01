@@ -5,7 +5,7 @@ public sealed class SceneSurface:Form {
  string lastHealth="",diagnosticTail="";
  internal static string RenderQuery(bool original,string path){return original?"&clean=0&original=1&showui&bgfx&bars":"&clean=1"+PropertyQuery(path);}
  void RecordDiagnostic(string value){diagnosticTail=(diagnosticTail+value);if(diagnosticTail.Length>12000)diagnosticTail=diagnosticTail.Substring(diagnosticTail.Length-12000);}
- void SaveDiagnostic(string outcome){try{string dir=Path.Combine(CatalogStore.DefaultRoot,"diagnostics");Directory.CreateDirectory(dir);File.WriteAllText(Path.Combine(dir,"scene-last.json"),new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {time=DateTime.UtcNow,package=Path.GetFileName(package),original=UsesOriginalEffects,outcome=outcome,health=lastHealth,details=diagnosticTail}));}catch(IOException){}catch(UnauthorizedAccessException){}}
+ void SaveDiagnostic(string outcome){try{string dir=Path.Combine(CatalogStore.DefaultRoot,"diagnostics");Directory.CreateDirectory(dir);string json=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {time=DateTime.UtcNow,package=Path.GetFileName(package),original=UsesOriginalEffects,outcome=outcome,health=lastHealth,details=diagnosticTail});File.WriteAllText(Path.Combine(dir,"scene-last.json"),json);if(outcome!="ready")File.WriteAllText(Path.Combine(dir,"scene-last-failure.json"),json);}catch(IOException){}catch(UnauthorizedAccessException){}}
  WebView2 web=new WebView2 {Dock=DockStyle.Fill,DefaultBackgroundColor=Color.Black};readonly Timer maintain=new Timer {Interval=1000};public IntPtr Host;public long Draws;string package,staging;bool closing;
  [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)]static extern bool CreateHardLink(string name,string existing,IntPtr reserved);
  static bool recoveryCleanupStarted;static Task<CoreWebView2Environment> sharedEnvironment;static int surfaces;static readonly Timer releaseEnvironment=new Timer {Interval=30000};
@@ -90,7 +90,7 @@ public sealed class SceneSurface:Form {
  loadStage="挂载桌面与渐变";Draws=n;if(beforeReveal!=null)beforeReveal();Hide();Opacity=1;
  if(desktop){Host=DesktopHost.Attach(Handle,0);var fade=Stopwatch.StartNew();while(fade.ElapsedMilliseconds<450){if(closing||IsDisposed)throw new IOException("场景切换已取消。");double t=Math.Min(1,fade.ElapsedMilliseconds/450.0);DesktopHost.SetOpacity(Handle,(byte)(255*t*t*(3-2*t)));await Task.Delay(16);}DesktopHost.SetOpacity(Handle,255);maintain.Start();}else Show();return;}}
  RecordDiagnostic(await core.ExecuteScriptAsync("JSON.stringify({draws:window.shijingDraws,health:window.scenoraReadHealth?.(),errors:window.__mpwScriptErrs,log:window.__mpwBootLogTail})"));
- throw new IOException("场景在 45 秒内未能显示完整主体或加载纹理，已保留上一张壁纸。可在设置中开启‘MPKG 原始效果模式’后重试；诊断记录位于壁纸目录 diagnostics/scene-last.json。");
+ throw new IOException("场景在 45 秒内未能显示完整主体或加载纹理，已保留上一张壁纸。可在设置中开启‘MPKG 原始效果模式’后重试；诊断记录位于壁纸目录 diagnostics/scene-last-failure.json。");
  }
  public void SuspendPlacement(){maintain.Stop();}
  public void ResumePlacement(){if(!closing&&Host!=IntPtr.Zero)maintain.Start();}

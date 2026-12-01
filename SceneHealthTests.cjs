@@ -14,3 +14,8 @@ console.log('PASS missing/hidden artwork, missing textures, dark artwork, pure p
 const two={...raw,objects:[...raw.objects,{id:7,image:'character.json',size:'1600 1080'}]};
 assert(!check(two,[full,{...full,id:7,textureName:'missing'}],new Set(['main'])).ok,'partial major texture load must not pass');
 console.log('PASS partially loaded major layers are rejected');
+
+const snow={id:415,image:"models/solid_instance_model.json",size:"2000 2000"};
+assert(check({...raw,objects:[...raw.objects,snow]},[full,{...snow,solid:true,visible:true}],new Set(["main"])).ok,"procedural snow solid needs no file texture");
+assert(!check({...raw,objects:[...raw.objects,snow]},[{...snow,solid:true,visible:true}],new Set()).ok,"solid cannot substitute for missing artwork");
+assert(!check(raw,[{...full,solid:true}],new Set()).ok,"textured solids still require their texture");
