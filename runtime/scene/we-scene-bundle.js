@@ -3929,7 +3929,7 @@ export function applyRenderConfig(scene, opts = {}) {
     // ①(2026-09-12 用户要求) 提示框（prompt box）一律隐藏：WE 场景里常见 "提示框"/"Hint"/"Prompt" 层
     //   （例：3326873240 的 `提示框2`(伊蕾娜 提示框)、3660962877 的 `伊蕾娜 提示框`）——官方预览不显示这些
     //   交互提示，留着只会挡住画面。用户明确："遇到就直接把这一层删掉"。?showui 可整组恢复。
-    const uiRe = /Cube|Song Title|Artist Name|Album Title|Play Icon|Pause Icon|dragAndDrop|clockHide|clockOrientation|textOrientation|Clock Container|Text Container|Rounded Corners|Round R|Round L|toggle|Audio|音频|Spectrum|播放|音量|sound|Launcher|歌词|Lyrics|music|Music|UI|mp3|MSR|唱片|Spectrum Visualizer|提示框|提示窗|prompt|Prompt/i
+    const uiRe = /Cube|Song Title|Artist Name|Album Title|Play Icon|Pause Icon|dragAndDrop|clockHide|clockOrientation|textOrientation|Clock Container|Text Container|Rounded Corners|Round R|Round L|toggle|Audio|音频|Spectrum|播放|音量|sound|Launcher|歌词|Lyrics|music|Music|(?:^|[^a-z0-9])UI(?:$|[^a-z0-9])|mp3|MSR|唱片|Spectrum Visualizer|提示框|提示窗|prompt|Prompt/i
     // N5 四类文本的类别正则（与旧 uiRe 里的对应词同口径，逐条搬出）
     const catRe = {
       clock: /Clock|时间/i,

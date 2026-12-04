@@ -9161,7 +9161,7 @@ if (!MPW_PROPS_COMPAT_LEGACY) {
   //   「不可见（谁关的）」与「可见、有几何、却没画（missing）」。
   //   判据镜像 = bundle 里决定"谁关掉层"的两个谓词（`core/we-scene-bundle.js:2004` uiRe、`:2006-2011` catRe+catOn）。
   //   为什么抄一份：bundle 不导出它们；**props-panel-test T19c 会逐字比对两处字面量** → 不许悄悄漂移。
-  const MPW_HEALTH_UI_RE = /Cube|Song Title|Artist Name|Album Title|Play Icon|Pause Icon|dragAndDrop|clockHide|clockOrientation|textOrientation|Clock Container|Text Container|Rounded Corners|Round R|Round L|toggle|Audio|音频|Spectrum|播放|音量|sound|Launcher|歌词|Lyrics|music|Music|UI|mp3|MSR|唱片|Spectrum Visualizer|提示框|提示窗|prompt|Prompt/i
+  const MPW_HEALTH_UI_RE = /Cube|Song Title|Artist Name|Album Title|Play Icon|Pause Icon|dragAndDrop|clockHide|clockOrientation|textOrientation|Clock Container|Text Container|Rounded Corners|Round R|Round L|toggle|Audio|音频|Spectrum|播放|音量|sound|Launcher|歌词|Lyrics|music|Music|(?:^|[^a-z0-9])UI(?:$|[^a-z0-9])|mp3|MSR|唱片|Spectrum Visualizer|提示框|提示窗|prompt|Prompt/i
   const MPW_HEALTH_CAT_RE = { clock: /Clock|时间/i, date: /Date|日期/i, weekday: /D a y|Day|星期/i, fps: /帧率|[Ff][Pp][Ss]|(^| )Frame($| )/ }
   const MPW_HEALTH_CAT_ON = {
     clock: new URLSearchParams(location.search).get('showclock') !== '0',

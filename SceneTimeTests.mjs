@@ -24,3 +24,8 @@ assert.deepEqual(fragment.origin,position);
 const brokenScript={id:2,size:[3840,2160],scale:[1,1,1],origin:[9000,9000,0]};
 assert.equal(applyScriptedFullscreenFallback({general:{orthogonalprojection:{width:3840,height:2160}},layers:[brokenScript]},{scriptedIds:new Set([2])}).recentered,1);
 console.log('PASS static background fragments retain authored position; opted-in scripted layers recover');
+
+import {applyRenderConfig} from "./runtime/scene/bundle.js";
+for(const name of ["ComfyUI_temp_hqtar_00001", "GUIDE_background", "Fluid artwork"]){const s={layers:[{id:17,name,visible:true}]};applyRenderConfig(s,{hideUI:true});assert.equal(s.layers[0].visible,true,name+" artwork must survive UI filtering");}
+for(const name of ["UI", "UI panel", "scene_UI_controls"]){const s={layers:[{id:18,name,visible:true}]};applyRenderConfig(s,{hideUI:true});assert.equal(s.layers[0].visible,false,name+" UI component remains hidden");}
+console.log("PASS UI filtering preserves ComfyUI artwork and hides separate UI labels");
